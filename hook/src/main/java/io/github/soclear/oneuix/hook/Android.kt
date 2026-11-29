@@ -160,7 +160,8 @@ object Android {
             xlog(t)
         }
     }
-        context(xposedModule: XposedModule, param: XposedModuleInterface.SystemServerStartingParam)
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.SystemServerStartingParam)
     fun removeAasaInstallRestriction() {
         try {
             param.classLoader

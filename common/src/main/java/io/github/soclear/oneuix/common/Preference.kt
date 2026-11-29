@@ -24,7 +24,7 @@ data class Preference(
         val disableScreenWakeOnPowerUnplugged: Boolean = false,
         val disableLowBatteryDimming: Boolean = false,
         val disableFlagSecure: Boolean = false,
-                val removeAasaInstallRestriction: Boolean = false,
+        val removeAasaInstallRestriction: Boolean = false,
     )
 
     @Serializable
@@ -125,6 +125,7 @@ data class Preference(
 
         @Serializable
         data class QS(
+            val enableRealtimeBlur: Boolean = false,
             val quickQsTileCount: Int = 0,
             val setQsClockMonospaced: Boolean = false,
             val hideQuickQsTiles: Boolean = false,
