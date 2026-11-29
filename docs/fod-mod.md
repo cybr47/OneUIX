@@ -6,10 +6,11 @@ native glyph again. Fingerprint authentication and PIN validation remain native.
 
 ## How it works
 
-OneUIX hooks SystemUI's Samsung FingerprintManager show call. When hiding is
-enabled, it requests the paired native hide call; when disabled, the original
-show call proceeds. Fingerprint-specific help, failure, and guide presentation
-continues to be handled by the existing SystemUI hooks.
+OneUIX waits for SystemUI to submit its first native lock screen frame before
+installing the FOD hooks. Samsung's fingerprint show and listening calls run
+normally. When hiding is enabled, OneUIX then queues the paired native hide
+request. The first frame can show Samsung's glyph. Fingerprint-specific help,
+failure, and guide presentation continue to use the existing SystemUI hooks.
 
 The FOD feature runs in **System UI only**. OneUIX does not need LSPosed scope
 for the Biometrics app, and it does not modify biometric authentication

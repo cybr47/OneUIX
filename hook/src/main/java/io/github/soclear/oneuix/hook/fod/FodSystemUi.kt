@@ -1,33 +1,26 @@
 package io.github.soclear.oneuix.hook.fod
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.common.FodConfig
 import io.github.soclear.oneuix.common.ONE_UI_VERSION
+import io.github.soclear.oneuix.hook.systemui.KeyguardStartup
 import io.github.soclear.oneuix.hook.util.afterAttachTry
-import io.github.soclear.oneuix.hook.util.enqueueMainIdleTask
 import io.github.soclear.oneuix.hook.util.reflect
-import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 object FodSystemUi {
     context(module: XposedModule)
     fun install(initial: FodConfig) = afterAttachTry(ONE_UI_VERSION >= 90000) {
-        val runtime = FodRuntime(module, this, initial)
-        val bridge = Bridge(module, this, classLoader, runtime)
-        // Hook only the preloaded framework FingerprintManager API during Application.attach()
-        // so early UDFPS show requests are intercepted without loading heavy SystemUI/Keyguard
-        // classes before SystemUIApplication.onCreate() and KeyguardViewMediator start.
-        runtime.safely("Native fingerprint icon visibility hook is unsupported") {
-            bridge.installEarlyIconVisibility()
-        }
-        enqueueMainIdleTask {
+        KeyguardStartup.enqueue(classLoader) {
+            val runtime = FodRuntime(module, this, initial)
+            Bridge(module, this, classLoader, runtime).install()
             runtime.start()
-        }
-        enqueueMainIdleTask {
-            bridge.installDeferredHooks()
         }
     }
 
@@ -41,69 +34,49 @@ object FodSystemUi {
         private val popups = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
         private val toastTypes = WeakHashMap<View, String>()
         private val hiddenToasts = WeakHashMap<View, Float>()
-        private var fingerprintManagerClass: Class<*>? = null
-        private var hideMethod: Method? = null
-        @Volatile
-        private var deferredHooksInstalled = false
 
-        fun installEarlyIconVisibility() {
-            val fingerprintManager = loader.loadClass("android.hardware.fingerprint.FingerprintManager")
-            val hide = fingerprintManager.getMethod("semHideUdfpsIcon")
-            val show = fingerprintManager.getMethod("semShowUdfpsIcon")
-            require(hide.parameterCount == 0 && hide.returnType == Void.TYPE)
-            require(show.parameterCount == 0 && show.returnType == Void.TYPE)
-            fingerprintManagerClass = fingerprintManager
-            hideMethod = hide
-
-            // Samsung's normal show request also clears the native hidden state. When
-            // hiding is enabled, replace it with the paired native hide request so the
-            // sensor's ordinary authentication/listening lifecycle remains untouched.
-            module.hook(show).intercept { chain ->
-                if (!runtime.state.config.hideIcon) {
-                    chain.proceed()
-                } else {
-                    installDeferredHooks()
-                    val hidden = runCatching { hide.invoke(chain.thisObject); true }
-                        .onFailure { runtime.report("Cannot request native FOD icon hide", it) }
-                        .getOrDefault(false)
-                    if (hidden) null else chain.proceed()
-                }
-            }
-
-            runtime.onChanged {
-                if (runtime.state.config.hideIcon) {
-                    installDeferredHooks()
-                    context.getSystemService(fingerprintManager)?.let { fpm ->
-                        runCatching { hide.invoke(fpm) }
-                            .onFailure { runtime.report("Cannot request native FOD icon hide", it) }
-                    }
-                }
-            }
-        }
-
-        fun installDeferredHooks() {
-            if (deferredHooksInstalled) return
-            synchronized(this) {
-                if (deferredHooksInstalled) return
-                deferredHooksInstalled = true
-            }
-            // Use SystemUI's native visibility API for the single hide/show option.
+        fun install() {
+            // Resolve each presentation path independently so a firmware mismatch affects only that path.
             runtime.safely("Native fingerprint icon visibility hook is unsupported") { installIconVisibility() }
-            // Firmware can use more than one presentation path; resolve each independently.
             runtime.safely("Fingerprint indication hooks are unsupported") { installIndications() }
             runtime.safely("Fingerprint popup hook is unsupported") { installPopup() }
             runtime.safely("Fingerprint toast hook is unsupported") { installToast() }
         }
 
-        fun installIconVisibility() {
-            val fingerprintManager = fingerprintManagerClass
-                ?: loader.loadClass("android.hardware.fingerprint.FingerprintManager").also {
-                    fingerprintManagerClass = it
+        private fun installIconVisibility() {
+            val fingerprintManager = loader.loadClass("android.hardware.fingerprint.FingerprintManager")
+            val hide = fingerprintManager.getMethod("semHideUdfpsIcon")
+            val show = fingerprintManager.getMethod("semShowUdfpsIcon")
+            require(hide.parameterCount == 0 && hide.returnType == Void.TYPE)
+            require(show.parameterCount == 0 && show.returnType == Void.TYPE)
+            val main = Handler(Looper.getMainLooper())
+            val hideQueued = AtomicBoolean()
+
+            fun scheduleHide() {
+                if (!runtime.state.config.hideIcon || !hideQueued.compareAndSet(false, true)) return
+                main.post {
+                    hideQueued.set(false)
+                    if (runtime.state.config.hideIcon) runtime.safely("Cannot request native FOD icon hide") {
+                        context.getSystemService(fingerprintManager)?.let { hide.invoke(it) }
+                    }
                 }
-            val hide = hideMethod ?: fingerprintManager.getMethod("semHideUdfpsIcon").also {
-                require(it.parameterCount == 0 && it.returnType == Void.TYPE)
-                hideMethod = it
             }
+
+            // Let Samsung complete the original request. Reapply the cosmetic hide outside
+            // Samsung's fingerprint callback and coalesce requests from the same session.
+            module.hook(show).intercept { chain ->
+                val result = chain.proceed()
+                scheduleHide()
+                result
+            }
+            runtime.onChanged(::scheduleHide)
+            scheduleHide()
+            runtime.safely("Fingerprint listening visibility hook is unsupported") {
+                installListeningVisibility(::scheduleHide)
+            }
+        }
+
+        private fun installListeningVisibility(scheduleHide: () -> Unit) {
             val monitor = loader.loadClass("com.android.keyguard.KeyguardSecUpdateMonitorImpl")
             val startListening = monitor.getDeclaredMethod(
                 "startListeningForFingerprint",
@@ -111,38 +84,21 @@ object FodSystemUi {
             )
             val isRunning = generateSequence(monitor) { it.superclass }
                 .firstNotNullOfOrNull { clazz ->
-                    runCatching { clazz.getDeclaredMethod("isFingerprintDetectionRunning") }.getOrNull()
+                    runCatching {
+                        clazz.getDeclaredMethod("isFingerprintDetectionRunning").apply { isAccessible = true }
+                    }.getOrNull()
                 } ?: monitor.getMethod("isFingerprintDetectionRunning")
-            val fpmField = monitor.getDeclaredField("mFpm").apply { isAccessible = true }
             require(startListening.returnType == Void.TYPE)
             require(isRunning.parameterCount == 0 && isRunning.returnType == Boolean::class.javaPrimitiveType)
-            require(fingerprintManager.isAssignableFrom(fpmField.type))
 
-            // In KeyguardSecUpdateMonitorImpl.updateFingerprintListeningState(int),
-            // mFpm.semShowUdfpsIcon() runs before startListeningForFingerprint(false).
-            // When fingerprint listening was stopped (e.g. while the notification shade
-            // or Quick Settings was expanded), starting a new authenticate/detect session
-            // resets the native UDFPS icon visibility, so re-apply semHideUdfpsIcon()
-            // once the session is active.
+            // A new listening session can reset the native icon after a show request.
             module.hook(startListening).intercept { chain ->
                 val result = chain.proceed()
-                if (runtime.state.config.hideIcon) {
-                    val owner = chain.thisObject
-                    if (owner != null && isRunning.invoke(owner) == true) {
-                        fpmField.get(owner)?.let { fpm ->
-                            runCatching { hide.invoke(fpm) }
-                                .onFailure { runtime.report("Cannot request native FOD icon hide", it) }
-                        }
-                    }
+                if (runtime.state.config.hideIcon) runtime.safely("Cannot refresh the fingerprint icon") {
+                    val owner = chain.thisObject ?: return@safely
+                    if (isRunning.invoke(owner) == true) scheduleHide()
                 }
                 result
-            }
-
-            if (runtime.state.config.hideIcon) {
-                context.getSystemService(fingerprintManager)?.let { fpm ->
-                    runCatching { hide.invoke(fpm) }
-                        .onFailure { runtime.report("Cannot request native FOD icon hide", it) }
-                }
             }
         }
 

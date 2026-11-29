@@ -8,7 +8,6 @@ import android.view.animation.PathInterpolator
 import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.common.ONE_UI_VERSION
 import io.github.soclear.oneuix.hook.util.afterAttachTry
-import io.github.soclear.oneuix.hook.util.enqueueMainIdleTask
 import io.github.soclear.oneuix.hook.util.reflect
 import io.github.soclear.oneuix.hook.util.xlog
 import java.lang.reflect.Field
@@ -53,15 +52,7 @@ object LockscreenShadeCloseFade {
     context(module: XposedModule)
     fun install() = afterAttachTry(ONE_UI_VERSION >= 90000) {
         val loader = classLoader
-        // Defer NotificationPanelViewController class loading and hook registration until
-        // after SystemUIApplication.onCreate() and initial Keyguard presentation complete.
-        enqueueMainIdleTask {
-            try {
-                installStateListener(loader)
-            } catch (t: Throwable) {
-                xlog(t)
-            }
-        }
+        KeyguardStartup.enqueue(loader) { installStateListener(loader) }
     }
 
     context(module: XposedModule)
