@@ -82,6 +82,8 @@
 - 隐藏快捷设置面板的 Smart View 和模式 Bar
 - 总是展开快捷设置磁贴块
 - 快捷设置面板总是显示时间日期
+- 点击快捷设置面板的日期打开日历
+- 点击快捷设置面板的时间打开时钟
 - 快捷设置面板显示亮度级别
 - 快捷设置面板显示音量级别
 - 快捷设置面板显示农历
@@ -90,6 +92,7 @@
 
 ##### 息屏提醒
 
+- 息屏提醒仅显示壁纸
 - 隐藏息屏提醒的充电信息
 - 隐藏息屏提醒的状态栏
 - 息屏提醒显示中国农历
@@ -98,6 +101,7 @@
 
 - 自定义关机菜单按钮（包括软重启）
 - 隐藏锁屏紧急呼叫按钮
+- 滑动后再进行人脸解锁
 - 禁用截图声音
 - 隐藏所选音乐应用的实时活动和媒体通知
 - 允许所有旋转角度
@@ -251,6 +255,8 @@
 - Hide Smart View and Modes bar in QS panel
 - Always expand Quick Settings tile chunk
 - Always show time and date in QS panel
+- Open Calendar when tapping the date in QS panel
+- Open Clock when tapping the time in QS panel
 - Show brightness level in QS panel
 - Show volume level in QS panel
 - Show Lunar calendar in QS panel
@@ -259,6 +265,7 @@
 
 ##### Always On Display
 
+- Wallpaper-only AOD
 - Hide AOD charging information
 - Hide AOD status bar
 - Show Chinese Lunar calendar on AOD/Lock screen
@@ -267,6 +274,7 @@
 
 - Customize power menu actions (including soft reboot)
 - Hide the lock screen emergency call button
+- Defer face unlock until swipe
 - Disable screenshot sound
 - Hide ongoing media activity and media notifications for selected apps
 - Allow all rotation angles

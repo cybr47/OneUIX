@@ -202,6 +202,12 @@ class Main : XposedModule() {
                 }
             }
 
+            Package.MY_FILES -> {
+                if (preference.other.fixMyFilesNetworkStorage) {
+                    MyFiles.fixNetworkStorageUpdateCheck()
+                }
+            }
+
             Package.NFC -> NFC.filterNfcCards()
 
             Package.NOTES -> {
@@ -284,10 +290,6 @@ class Main : XposedModule() {
             }
 
             Package.SYSTEMUI if (processName == Package.SYSTEMUI) -> {
-                if (preference.systemUI.qs.enableRealtimeBlur) {
-                    SystemUIOther.enableRealtimeBlur(classLoader)
-                }
-
                 if (preference.android.setBlockableNotificationChannel) {
                     Android.setBlockableNotificationChannel()
                 }
@@ -332,6 +334,10 @@ class Main : XposedModule() {
 
                 if (preference.systemUI.other.hideLockscreenEmergencyButton) {
                     SystemUIOther.hideLockscreenEmergencyButton()
+                }
+
+                if (preference.systemUI.other.deferFaceUnlockUntilSwipe) {
+                    SystemUIOther.deferFaceUnlockUntilSwipe()
                 }
 
                 if (preference.systemUI.statusBar.hideBatteryPercentageSign) {
@@ -515,12 +521,27 @@ class Main : XposedModule() {
                     QS.showTraditionalChineseDateOnQS()
                 }
 
+                run {
+                    QS.openCalendarAndClockWhenTappingDateAndTime(
+                        openCalendar = preference.systemUI.qs.openCalendarWhenTappingDate,
+                        openClock = preference.systemUI.qs.openClockWhenTappingTime,
+                    )
+                }
+
+                if (preference.systemUI.aod.wallpaperOnly) {
+                    AOD.wallpaperOnly()
+                }
+
                 if (preference.systemUI.aod.hideAODChargingInfo) {
                     AOD.hideAODChargingInfo()
                 }
 
                 if (preference.systemUI.aod.hideAODStatusBar) {
                     AOD.hideAODStatusBar()
+                }
+
+                if (preference.systemUI.aod.removeAODBrightnessLimit) {
+                    AOD.removeAODBrightnessLimit()
                 }
 
                 if (preference.systemUI.aod.aodLockSupportLunar) {
@@ -649,6 +670,9 @@ class Main : XposedModule() {
 
         if (preference.android.disableFlagSecure) {
             DisableFlagSecure.hookSystemServer(classLoader)
+        }
+            if (preference.android.removeAasaInstallRestriction) {
+            Android.removeAasaInstallRestriction()
         }
     }
 }

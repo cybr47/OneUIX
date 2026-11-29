@@ -619,13 +619,6 @@ fun DetailPaneSystemUI(
         )
 
         DividerText(R.string.qs)
-        SwitchItem(
-            icon = ImageVector.vectorResource(id = R.drawable.format_paint),
-            title = stringResource(R.string.enableRealtimeBlur_title),
-            summary = stringResource(R.string.enableRealtimeBlur_summary),
-            checked = uiState.qs.enableRealtimeBlur,
-            onCheckedChange = { onEvent(SystemUIEvent.QS.EnableRealtimeBlur(it)) }
-        )
         if (ONE_UI_VERSION >= 80000) {
             val tileCounts = listOf(0, 7, 8, 9)
             SelectItem(
@@ -855,6 +848,22 @@ fun DetailPaneSystemUI(
                     onEvent(SystemUIEvent.QS.ShowTraditionalChineseDateOnQS(it))
                 }
             )
+            SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.today),
+                title = stringResource(id = R.string.openCalendarWhenTappingDate_title),
+                checked = uiState.qs.openCalendarWhenTappingDate,
+                onCheckedChange = {
+                    onEvent(SystemUIEvent.QS.OpenCalendarWhenTappingDate(it))
+                }
+            )
+            SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.nest_clock_farsight_digital),
+                title = stringResource(id = R.string.openClockWhenTappingTime_title),
+                checked = uiState.qs.openClockWhenTappingTime,
+                onCheckedChange = {
+                    onEvent(SystemUIEvent.QS.OpenClockWhenTappingTime(it))
+                }
+            )
             Column {
                 var textSize by remember { mutableFloatStateOf(uiState.qs.qsClockTextSize) }
                 var expanded by rememberSaveable { mutableStateOf(false) }
@@ -895,6 +904,15 @@ fun DetailPaneSystemUI(
 
             DividerText(R.string.aod)
             SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.photo_library),
+                title = stringResource(id = R.string.aodWallpaperOnly_title),
+                summary = stringResource(id = R.string.aodWallpaperOnly_summary),
+                checked = uiState.aod.wallpaperOnly,
+                onCheckedChange = {
+                    onEvent(SystemUIEvent.AOD.WallpaperOnly(it))
+                }
+            )
+            SwitchItem(
                 icon = ImageVector.vectorResource(id = R.drawable.battery),
                 title = stringResource(id = R.string.hideAODChargingInfo_title),
                 checked = uiState.aod.hideAODChargingInfo,
@@ -908,6 +926,15 @@ fun DetailPaneSystemUI(
                 checked = uiState.aod.hideAODStatusBar,
                 onCheckedChange = {
                     onEvent(SystemUIEvent.AOD.HideAODStatusBar(it))
+                }
+            )
+            SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.light_mode),
+                title = stringResource(id = R.string.removeAODBrightnessLimit_title),
+                summary = stringResource(id = R.string.removeAODBrightnessLimit_summary),
+                checked = uiState.aod.removeAODBrightnessLimit,
+                onCheckedChange = {
+                    onEvent(SystemUIEvent.AOD.RemoveAODBrightnessLimit(it))
                 }
             )
             SwitchItem(
@@ -1007,6 +1034,17 @@ fun DetailPaneSystemUI(
             checked = uiState.other.hideLockscreenEmergencyButton,
             onCheckedChange = { onEvent(SystemUIEvent.Other.HideLockscreenEmergencyButton(it)) }
         )
+        if (ONE_UI_VERSION >= 80500) {
+            SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.lock_open),
+                title = stringResource(R.string.deferFaceUnlockUntilSwipe_title),
+                summary = stringResource(R.string.deferFaceUnlockUntilSwipe_summary),
+                checked = uiState.other.deferFaceUnlockUntilSwipe,
+                onCheckedChange = {
+                    onEvent(SystemUIEvent.Other.DeferFaceUnlockUntilSwipe(it))
+                }
+            )
+        }
     }
 }
 
@@ -1215,9 +1253,6 @@ sealed interface SystemUIEvent {
 
     sealed interface QS : SystemUIEvent {
         @JvmInline
-        value class EnableRealtimeBlur(val value: Boolean) : QS
-
-        @JvmInline
         value class QuickQsTileCount(val value: Int) : QS
 
         @JvmInline
@@ -1275,6 +1310,12 @@ sealed interface SystemUIEvent {
         value class ShowTraditionalChineseDateOnQS(val value: Boolean) : QS
 
         @JvmInline
+        value class OpenCalendarWhenTappingDate(val value: Boolean) : QS
+
+        @JvmInline
+        value class OpenClockWhenTappingTime(val value: Boolean) : QS
+
+        @JvmInline
         value class ModifyQSClockTextSize(val value: Boolean) : QS
 
         @JvmInline
@@ -1283,10 +1324,15 @@ sealed interface SystemUIEvent {
 
     sealed interface AOD : SystemUIEvent {
         @JvmInline
+        value class WallpaperOnly(val value: Boolean) : AOD
+
+        @JvmInline
         value class HideAODChargingInfo(val value: Boolean) : AOD
 
         @JvmInline
         value class HideAODStatusBar(val value: Boolean) : AOD
+        @JvmInline
+        value class RemoveAODBrightnessLimit(val value: Boolean) : AOD
 
         @JvmInline
         value class AODLockSupportLunar(val value: Boolean) : AOD
@@ -1321,6 +1367,9 @@ sealed interface SystemUIEvent {
 
         @JvmInline
         value class DisableScreenshotCaptureSound(val value: Boolean) : Other
+
+        @JvmInline
+        value class DeferFaceUnlockUntilSwipe(val value: Boolean) : Other
     }
 }
 
@@ -1687,14 +1736,6 @@ private fun SettingViewModel.onStatusBarEvent(event: SystemUIEvent.StatusBar) {
 private fun SettingViewModel.onQSEvent(event: SystemUIEvent.QS) {
     updateData { preference ->
         when (event) {
-            is SystemUIEvent.QS.EnableRealtimeBlur -> preference.copy(
-                systemUI = preference.systemUI.copy(
-                    qs = preference.systemUI.qs.copy(
-                        enableRealtimeBlur = event.value
-                    )
-                )
-            )
-
             is SystemUIEvent.QS.QuickQsTileCount -> {
                 preference.copy(
                     systemUI = preference.systemUI.copy(
@@ -1881,6 +1922,26 @@ private fun SettingViewModel.onQSEvent(event: SystemUIEvent.QS) {
                 )
             }
 
+            is SystemUIEvent.QS.OpenCalendarWhenTappingDate -> {
+                preference.copy(
+                    systemUI = preference.systemUI.copy(
+                        qs = preference.systemUI.qs.copy(
+                            openCalendarWhenTappingDate = event.value
+                        )
+                    )
+                )
+            }
+
+            is SystemUIEvent.QS.OpenClockWhenTappingTime -> {
+                preference.copy(
+                    systemUI = preference.systemUI.copy(
+                        qs = preference.systemUI.qs.copy(
+                            openClockWhenTappingTime = event.value
+                        )
+                    )
+                )
+            }
+
             is SystemUIEvent.QS.ModifyQSClockTextSize -> {
                 preference.copy(
                     systemUI = preference.systemUI.copy(
@@ -1907,6 +1968,16 @@ private fun SettingViewModel.onQSEvent(event: SystemUIEvent.QS) {
 private fun SettingViewModel.onAODEvent(event: SystemUIEvent.AOD) {
     updateData { preference ->
         when (event) {
+            is SystemUIEvent.AOD.WallpaperOnly -> {
+                preference.copy(
+                    systemUI = preference.systemUI.copy(
+                        aod = preference.systemUI.aod.copy(
+                            wallpaperOnly = event.value
+                        )
+                    )
+                )
+            }
+
             is SystemUIEvent.AOD.HideAODChargingInfo -> {
                 preference.copy(
                     systemUI = preference.systemUI.copy(
@@ -1922,6 +1993,16 @@ private fun SettingViewModel.onAODEvent(event: SystemUIEvent.AOD) {
                     systemUI = preference.systemUI.copy(
                         aod = preference.systemUI.aod.copy(
                             hideAODStatusBar = event.value
+                        )
+                    )
+                )
+            }
+
+            is SystemUIEvent.AOD.RemoveAODBrightnessLimit -> {
+                preference.copy(
+                    systemUI = preference.systemUI.copy(
+                        aod = preference.systemUI.aod.copy(
+                            removeAODBrightnessLimit = event.value
                         )
                     )
                 )
@@ -2030,6 +2111,16 @@ private fun SettingViewModel.onOtherEvent(event: SystemUIEvent.Other) {
                     systemUI = preference.systemUI.copy(
                         other = preference.systemUI.other.copy(
                             disableScreenshotCaptureSound = event.value
+                        )
+                    )
+                )
+            }
+
+            is SystemUIEvent.Other.DeferFaceUnlockUntilSwipe -> {
+                preference.copy(
+                    systemUI = preference.systemUI.copy(
+                        other = preference.systemUI.other.copy(
+                            deferFaceUnlockUntilSwipe = event.value
                         )
                     )
                 )
