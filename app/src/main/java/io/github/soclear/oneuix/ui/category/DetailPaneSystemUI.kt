@@ -294,6 +294,13 @@ fun DetailPaneSystemUI(
                     onEvent(SystemUIEvent.StatusBar.HideWifiGenerationDigit(it))
                 }
             )
+            SwitchItem(
+                icon = ImageVector.vectorResource(id = R.drawable.wifi_link_speed),
+                title = stringResource(R.string.smartConnectivity_title),
+                summary = stringResource(R.string.smartConnectivity_summary),
+                checked = uiState.statusBar.smartConnectivity,
+                onCheckedChange = { onEvent(SystemUIEvent.StatusBar.SmartConnectivity(it)) }
+            )
         }
         Column {
             var expanded by rememberSaveable { mutableStateOf(false) }
@@ -1189,6 +1196,9 @@ sealed interface SystemUIEvent {
         value class HideWifiGenerationDigit(val value: Boolean) : StatusBar
 
         @JvmInline
+        value class SmartConnectivity(val value: Boolean) : StatusBar
+
+        @JvmInline
         value class AddBatteryLevelText(val value: Boolean) : StatusBar
 
         @JvmInline
@@ -1560,6 +1570,12 @@ private fun SettingViewModel.onStatusBarEvent(event: SystemUIEvent.StatusBar) {
                     )
                 )
             }
+
+            is SystemUIEvent.StatusBar.SmartConnectivity -> preference.copy(
+                systemUI = preference.systemUI.copy(
+                    statusBar = preference.systemUI.statusBar.copy(smartConnectivity = event.value)
+                )
+            )
 
             is SystemUIEvent.StatusBar.AddBatteryLevelText -> {
                 preference.copy(
