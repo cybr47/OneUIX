@@ -17,8 +17,14 @@ import java.lang.reflect.Proxy
  * - Paged drawer, verified: `ApplistViewModel` receives every loaded item through one static
  *   suspend function `(ApplistViewModel, Outcome, LoadType, Continuation)`. A folder arrives as
  *   `Outcome.Progress(h8.c)`; dropping that emission keeps it off the page.
- * - Vertical drawer, verified: `VerticalApplistViewModel` gets the whole list through its only
- *   `(Outcome.Success)` method. The folder wrapper is filtered out of the list.
+ * - Vertical drawer, verified: every item enters `VerticalApplistViewModel`'s list through its only
+ *   `(hh.d)` add method `v`, whether it arrives one by one (`Outcome.Progress`, the load Home Up's
+ *   scroll-direction switch triggers) or in the full list (`Outcome.Success`). A hidden folder's
+ *   wrapper is held back there. (Filtering only the full list let folders loaded one by one through.)
+ *
+ * Identity: a folder is matched by its database id. If a drawer mode shows a folder under another id
+ * whose member apps are exactly those of a hidden folder (an app belongs to one folder per drawer),
+ * it is the same folder: it stays hidden and is mapped to the saved id.
  * Either way, if a hook is missing the folder simply stays visible in the drawer: a folder can never
  * vanish from both places.
  *
@@ -60,6 +66,8 @@ internal object DrawerFolders {
     /** Folder ids the drawers were last told to hide. */
     private var applied: Set<Int> = emptySet()
     private val fieldCache = HashMap<Class<*>, Field?>()
+    /** Folder id in a drawer -> the saved hidden folder id it was matched to by its members. */
+    private val aliases = HashMap<Int, Int>()
 
     fun install(module: XposedModule, cl: ClassLoader, pagedReloadName: String?) {
         folderItemClass = cl.loadClass("com.honeyspace.sdk.source.entity.FolderItem")
@@ -101,8 +109,9 @@ internal object DrawerFolders {
                 if (folder != null) {
                     val id = idOf(folder)
                     if (id != null) {
-                        remember(id, folder)
-                        if (id in HiddenSpaceStore.activeHiddenFolders) return@intercept unit
+                        val hidden = hiddenAs(id, folder, HiddenSpaceStore.activeHiddenFolders)
+                        remember(hidden ?: id, folder)
+                        if (hidden != null) return@intercept unit
                     }
                 }
             }
@@ -128,9 +137,10 @@ internal object DrawerFolders {
                     val folder = folderOf(e)
                     val id = folder?.let(::idOf)
                     if (id != null) {
-                        remember(id, folder)
-                        if (id in hiddenIds) {
-                            heldVertical[id] = WeakReference(e)
+                        val hidden = hiddenAs(id, folder, hiddenIds)
+                        remember(hidden ?: id, folder)
+                        if (hidden != null) {
+                            heldVertical[hidden] = WeakReference(e)
                             dropped = true
                             continue
                         }
@@ -140,6 +150,21 @@ internal object DrawerFolders {
                 val ctor = successCtor
                 if (!dropped || ctor == null) chain.proceed()
                 else chain.proceed(arrayOf(ctor.newInstance(kept)))
+            }
+            // Every item enters the vertical list here (one-by-one loads included).
+            val add = verticalVm.declaredMethods.single {
+                !Modifier.isStatic(it.modifiers) && it.returnType == Void.TYPE && it.parameterTypes.size == 1 &&
+                    Modifier.isAbstract(it.parameterTypes[0].modifiers) && anchorClass.isAssignableFrom(it.parameterTypes[0])
+            }
+            module.hook(add).intercept { chain ->
+                val e = chain.args[0]
+                val folder = folderOf(e) ?: return@intercept chain.proceed()
+                val id = idOf(folder) ?: return@intercept chain.proceed()
+                val hidden = hiddenAs(id, folder, HiddenSpaceStore.activeHiddenFolders)
+                remember(hidden ?: id, folder)
+                if (hidden == null) return@intercept chain.proceed()
+                heldVertical[hidden] = WeakReference(e)
+                null
             }
             verticalRemove = verticalVm.declaredMethods.filter {
                 !Modifier.isStatic(it.modifiers) && it.returnType == Void.TYPE &&
@@ -187,20 +212,41 @@ internal object DrawerFolders {
         }
     }
 
+    /**
+     * The saved hidden folder [folder] (drawer id [id]) is, or null when it is not hidden: the same
+     * id, or (another drawer mode's copy) exactly the same member apps.
+     */
+    private fun hiddenAs(id: Int, folder: Any, hiddenIds: Set<Int>): Int? {
+        if (hiddenIds.isEmpty()) return null
+        if (id in hiddenIds) return id
+        aliases[id]?.let { return it.takeIf(hiddenIds::contains) }
+        val members = membersOf(folder).mapTo(HashSet()) { HiddenSpaceStore.encode(it.first) }
+        if (members.isEmpty()) return null
+        val match = HiddenSpaceStore.config.hiddenFolders.firstOrNull {
+            it.id in hiddenIds && it.members.isNotEmpty() && it.members.toSet() == members
+        } ?: return null
+        aliases[id] = match.id
+        HiddenSpace.log("Folder $id matched hidden folder ${match.id} by its members", null)
+        return match.id
+    }
+
+    /** Folder ids (as saved) of [item], resolving a member-matched alias. */
+    private fun savedId(item: Any?): Int? = folderOf(item)?.let(::idOf)?.let { aliases[it] ?: it }
+
     private fun remember(id: Int, folder: Any) {
         live[id] = WeakReference(folder)
         // Keep the saved snapshot (title, members) of a hidden folder current.
         val saved = HiddenSpaceStore.config.hiddenFolders.firstOrNull { it.id == id } ?: return
         run {
-            val snap = snapshot(folder) ?: return
+            val snap = snapshot(folder, id) ?: return
             // A folder can arrive before its children are attached: never wipe a good snapshot.
             if (snap.members.isEmpty() && saved.members.isNotEmpty()) return
             HiddenSpaceStore.main.post { HiddenSpaceStore.refreshFolder(snap) }
         }
     }
 
-    private fun snapshot(folder: Any): HiddenFolder? {
-        val id = idOf(folder) ?: return null
+    private fun snapshot(folder: Any, savedId: Int? = null): HiddenFolder? {
+        val id = savedId ?: idOf(folder) ?: return null
         return HiddenFolder(id, titleOf(folder), membersOf(folder).map { HiddenSpaceStore.encode(it.first) })
     }
 
@@ -271,9 +317,9 @@ internal object DrawerFolders {
     private fun removeFromVertical(vm: Any, ids: Set<Int>): Boolean {
         val m = verticalRemove ?: return false
         val fn = function1 ?: return false
-        val wrappers = itemsIn(vm).filter { e -> folderOf(e)?.let(::idOf)?.let { it in ids } == true }.distinct()
+        val wrappers = itemsIn(vm).filter { e -> savedId(e)?.let { it in ids } == true }.distinct()
         if (wrappers.isEmpty()) return true // not shown in this drawer right now
-        wrappers.forEach { e -> folderOf(e)?.let(::idOf)?.let { heldVertical[it] = WeakReference(e) } }
+        wrappers.forEach { e -> savedId(e)?.let { heldVertical[it] = WeakReference(e) } }
         val noop = Proxy.newProxyInstance(fn.classLoader, arrayOf(fn)) { proxy, method, args ->
             when (method.name) {
                 "invoke" -> unit
@@ -288,7 +334,7 @@ internal object DrawerFolders {
 
     private fun addToVertical(vm: Any, ids: Set<Int>): Boolean {
         var ok = true
-        val present = itemsIn(vm).mapNotNullTo(HashSet()) { folderOf(it)?.let(::idOf) }
+        val present = itemsIn(vm).mapNotNullTo(HashSet()) { savedId(it) }
         for (id in ids) {
             if (id in present) continue
             val wrapper = heldVertical.remove(id)?.get()
