@@ -155,8 +155,8 @@ with its own colour (spectrum picker, hex input) and alpha. Blur on/off and the 
 |---|---|---|
 | Show rim (Finder, on by default) | One UI's Finder rim is the bar's foreground, built by `HomeSearchBar.createOutlineDrawable(fill, stroke)`: a `GradientDrawable` stroked `homescreen_search_bar_outline_width` wide in `QSBBackgroundInfo.outlineColor`. Off: the factory is asked for no stroke, which its own code skips; nothing is drawn over the bar. | `HomeSearchBar.createOutlineDrawable(int, int)` |
 | Show rim (Google, off by default) | The same width and the native outline colour (recorded from that factory and from `QSBHostViewContainer.updateBorder`), drawn by the bar's background with the bar's corner radius. Off: the previous look. | `QSBHostViewContainer.updateBorder(float)` |
-| Content size (Google, 100-150 %) | `LayoutStyle.getGoogleQSBStyle()` gives the bar a taller height; `QSBHostViewContainer.updateWidget(Size, Bundle)` then lays the widget out at that size divided by the scale (with matching widget options) and scales it, which is how One UI scales widget content. Home Up's widget content size does not apply to the search widget, so the two never multiply. The Finder bar is unchanged. | `LayoutStyle.getGoogleQSBStyle()`, `QSBHostViewContainer.updateWidget`, `onLayoutAppWidget` |
-| Below the Favourite apps (restart) | The hotseat's cell layout and the search bar container are placed by data binding through `BindingAdapters.setLayoutMarginTop/Bottom`. The hotseat moves up so that its icons start where the bars started; the bars end where the icons ended. Total height, gaps and the navigation clearance stay as One UI computed them; the workspace grid is not touched. The blur capture area (`createPositionInfo`) and folder blur in the hotseat (`getCellLayoutPosition`) follow. A vertical (landscape) or taskbar hotseat is left alone. | `BindingAdapters.setLayoutMarginTop/Bottom(View, int)`, `QSBLayoutStyle.createLayoutStyle/createPositionInfo/update/setSupported`, `HotseatCellLayout.getCellLayoutPosition` |
+| Content size (Google, 100-150 %) | `LayoutStyle.getGoogleQSBStyle()` gives the bar a taller height; `QSBHostViewContainer.updateWidget(Size, Bundle)` then lays the widget out at that size divided by the scale (with matching widget options) and scales it, which is how One UI scales widget content. One UI sizes the bar's blur, dim and border layers from the widget's background without the host's scale (`RoundedCornerEnforcement.computeRoundedRectangle` sums offsets and sizes), so `getBackgroundBoundary` is scaled to match; the module's own background is a pill taken from the bar's final bounds on every draw. Home Up's widget content size does not apply to the search widget, so the two never multiply. The Finder bar is unchanged. | `LayoutStyle.getGoogleQSBStyle()`, `QSBHostViewContainer.updateWidget`, `onLayoutAppWidget`, `getBackgroundBoundary` |
+| Below the Favourite apps (restart) | The hotseat (`HotseatContainer`, root of `hotseat_pot_view`; the first version wrongly watched its cell layout, so nothing moved) and the search bar container are placed by data binding through `BindingAdapters.setLayoutMarginTop/Bottom`. The hotseat moves up so that its icons start where the bars started; the bars end where the icons ended. Total height, gaps and the navigation clearance stay as One UI computed them; the workspace grid is not touched. The blur capture area (`createPositionInfo`) and folder blur in the hotseat (`getCellLayoutPosition`) follow. A vertical (landscape) or taskbar hotseat is left alone. | `BindingAdapters.setLayoutMarginTop/Bottom(View, int)`, `QSBLayoutStyle.createLayoutStyle/createPositionInfo/update/setSupported`, `HotseatCellLayout.getCellLayoutPosition`; callers of the private methods and the two bindings run uninlined |
 
 All of these hook the launcher's layout computation (run when it lays out or restyles the home
 screen), not drawing or layout callbacks. Like the colours, they are read when One UI Home starts.
@@ -170,6 +170,12 @@ on a device:
   drawer children are translated.
 * Switching between paged and vertical modes, rotation, theme or wallpaper colour changes, font
   scale, and the dark and white-background drawers.
+* Hidden folders after switching the drawer between horizontal and vertical in Home Up: the
+  vertical drawer's per-item load path (`Outcome.Progress`) is now filtered too, and a folder whose
+  id differs is matched by its members (logged once). Whether folder ids stay the same across
+  modes is not verified.
+* Opening Hidden Space: the swipe must pass 2.5x touch slop and then pulls with resistance (96 dp
+  ramp); a fling opens only once the pull has passed the ramp. Closing is unchanged.
 * Hide folder / Unhide folder in both drawer modes: the paged reload and the vertical list
   add/remove, rank gaps left on a page, and a folder hidden on a page that is later tidied up.
 * Hide app inside an open drawer folder, including the folder's last two apps.
@@ -182,6 +188,8 @@ on a device:
   then reopen the drawer (paged and vertical): it must open on the normal drawer.
 * Search bars below the Favourite apps: tapping both bars, the hotseat's drag and drop, the
   navigation bar and gesture area, Home Up hotseat settings, and the app-close animation.
+* Google content size at 100, 110, 125, 140 and 150 %, blur and rim on and off: background,
+  blur, rim and the widget's touch area must line up.
 * Google content size at 150 %: icon sharpness, the bar against the bottom workspace row in the
   original position, and the widget after Google app updates.
 * Rims in light and dark mode, and the Finder rim turned off.
