@@ -7,6 +7,9 @@
     <string name="hiddenSpace_title">隐藏空间</string>
     <string name="hiddenSpace_hideApp">隐藏应用</string>
     <string name="hiddenSpace_unhideApp">取消隐藏</string>
+    <string name="hiddenSpace_hideFolder">隐藏文件夹</string>
+    <string name="hiddenSpace_unhideFolder">取消隐藏文件夹</string>
+    <string name="hiddenSpace_folder">文件夹</string>
     <string name="hiddenSpace_appInfo">应用信息</string>
     <string name="hiddenSpace_empty">没有隐藏的应用</string>
     <string name="hiddenSpace_emptyHint">在应用界面向右滑动即可打开隐藏空间。在应用的长按菜单中选择“隐藏应用”即可将其移到这里。</string>

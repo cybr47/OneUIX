@@ -277,8 +277,21 @@
     </plurals>
     <string name="hideAppDrawerScrollbar_title">Masquer la barre de défilement du tiroir</string>
     <string name="hideAppDrawerScrollbar_summary">Masque la barre et l\'index A-Z à droite du tiroir vertical, y compris leur zone tactile</string>
-    <string name="hiddenSpace_restoreAll_title">Restaurer toutes les applis masquées</string>
-    <string name="hiddenSpace_restoreAll_summary">Remet toutes les applis de l\'espace masqué dans le tiroir</string>
-    <string name="hiddenSpace_restoreAll_confirm">Toutes les applis de l\'espace masqué reviendront dans le tiroir d\'applis.</string>
+    <string name="hiddenSpace_restoreAll_title">Restaurer tous les éléments masqués</string>
+    <string name="hiddenSpace_restoreAll_summary">Remettre toutes les applis et tous les dossiers de l\'espace masqué dans le tiroir d\'applis</string>
+    <string name="hiddenSpace_restoreAll_confirm">Toutes les applis et tous les dossiers de l\'espace masqué reviendront dans le tiroir d\'applis.</string>
     <string name="hiddenSpace_workProfile">Profil professionnel · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">Gérer les dossiers masqués</string>
+    <string name="hiddenSpace_manageFolders_summary">Appuyez longuement sur un dossier du tiroir d\'applis puis sur Masquer le dossier</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d dossier masqué</item>
+        <item quantity="other">%d dossiers masqués</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d appli</item>
+        <item quantity="other">%d applis</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">Aucun dossier masqué. Appuyez longuement sur un dossier du tiroir d\'applis puis sur Masquer le dossier.</string>
+    <string name="hiddenSpace_unhideFolder">Afficher le dossier</string>
+    <string name="hiddenSpace_untitledFolder">Dossier sans nom</string>
 </resources>

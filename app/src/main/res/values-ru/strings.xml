@@ -277,8 +277,25 @@
     </plurals>
     <string name="hideAppDrawerScrollbar_title">Скрыть полосу прокрутки меню приложений</string>
     <string name="hideAppDrawerScrollbar_summary">Скрывает полосу и указатель A-Z справа в вертикальном меню приложений вместе с их областью касания</string>
-    <string name="hiddenSpace_restoreAll_title">Вернуть все скрытые приложения</string>
-    <string name="hiddenSpace_restoreAll_summary">Переместить все приложения из скрытого пространства обратно в меню</string>
-    <string name="hiddenSpace_restoreAll_confirm">Все приложения из скрытого пространства вернутся в меню приложений.</string>
+    <string name="hiddenSpace_restoreAll_title">Восстановить всё скрытое</string>
+    <string name="hiddenSpace_restoreAll_summary">Вернуть все приложения и папки из скрытого пространства в меню приложений</string>
+    <string name="hiddenSpace_restoreAll_confirm">Все приложения и папки из скрытого пространства вернутся в меню приложений.</string>
     <string name="hiddenSpace_workProfile">Рабочий профиль · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">Скрытые папки</string>
+    <string name="hiddenSpace_manageFolders_summary">Нажмите и удерживайте папку в меню приложений, затем выберите «Скрыть папку»</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d скрытая папка</item>
+        <item quantity="few">%d скрытые папки</item>
+        <item quantity="many">%d скрытых папок</item>
+        <item quantity="other">%d скрытых папок</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d приложение</item>
+        <item quantity="few">%d приложения</item>
+        <item quantity="many">%d приложений</item>
+        <item quantity="other">%d приложений</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">Нет скрытых папок. Нажмите и удерживайте папку в меню приложений, затем выберите «Скрыть папку».</string>
+    <string name="hiddenSpace_unhideFolder">Показать папку</string>
+    <string name="hiddenSpace_untitledFolder">Папка без названия</string>
 </resources>

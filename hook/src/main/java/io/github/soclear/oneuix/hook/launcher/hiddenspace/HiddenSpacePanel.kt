@@ -93,8 +93,12 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
 
     private var style: DrawerStyle? = null
     private var entries: List<IconLoader.Entry> = emptyList()
+    private var folders: List<FolderEntry> = emptyList()
     private var badges: Map<AppKey, Int> = emptyMap()
+    /** The open folder, if any. */
     private var popup: PopupWindow? = null
+    /** A long-press menu (may sit above an open folder). */
+    private var menuPopup: PopupWindow? = null
 
     init {
         clipChildren = false
@@ -127,8 +131,13 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
     }
 
     fun dismissPopup() {
+        menuPopup?.dismiss()
+        menuPopup = null
         popup?.dismiss()
         popup = null
+        openFolderId = null
+        folderGrid = null
+        folderTitle = null
     }
 
     fun applyStyle(s: DrawerStyle) {
@@ -154,10 +163,19 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
         requestLayout()
     }
 
-    fun setEntries(list: List<IconLoader.Entry>, badgeCounts: Map<AppKey, Int>) {
+    /** A hidden drawer folder: its launcher id, title and launchable members in rank order. */
+    class FolderEntry(val id: Int, val title: CharSequence, val apps: List<IconLoader.Entry>)
+
+    fun setEntries(list: List<IconLoader.Entry>, folderList: List<FolderEntry>, badgeCounts: Map<AppKey, Int>) {
         entries = list
+        folders = folderList
         badges = badgeCounts
         rebuildCells()
+        // Keep an open folder in step (e.g. an app was uninstalled); close it if the folder is gone.
+        openFolderId?.let { id ->
+            val f = folderList.firstOrNull { it.id == id }
+            if (f == null) dismissPopup() else folderGrid?.let { bindFolderGrid(it, f) }
+        }
     }
 
     fun setBottomInset(px: Int) {
@@ -171,11 +189,15 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
         grid.columns = s.columns
         grid.cellHeight = s.cellHeightPx
         // Reuse existing cell views; only add/remove the difference (no full rebuild).
-        while (grid.childCount > entries.size) grid.removeViewAt(grid.childCount - 1)
-        while (grid.childCount < entries.size) grid.addView(Cell(context))
-        entries.forEachIndexed { i, e -> (grid.getChildAt(i) as Cell).bind(e, badges[e.key] ?: 0, s) }
-        empty.visibility = if (entries.isEmpty()) VISIBLE else GONE
-        grid.visibility = if (entries.isEmpty()) GONE else VISIBLE
+        // Folders first (as One UI's drawer shows them at their rank, Hidden Space lists them on top),
+        // then apps in label order.
+        val total = folders.size + entries.size
+        while (grid.childCount > total) grid.removeViewAt(grid.childCount - 1)
+        while (grid.childCount < total) grid.addView(Cell(context))
+        folders.forEachIndexed { i, f -> (grid.getChildAt(i) as Cell).bindFolder(f, s) }
+        entries.forEachIndexed { i, e -> (grid.getChildAt(folders.size + i) as Cell).bind(e, badges[e.key] ?: 0, s) }
+        empty.visibility = if (total == 0) VISIBLE else GONE
+        grid.visibility = if (total == 0) GONE else VISIBLE
     }
 
     // ---- cells --------------------------------------------------------------------------
@@ -188,6 +210,9 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         var entry: IconLoader.Entry? = null
+        var folder: FolderEntry? = null
+        /** Inside an open folder popup: long-press offers App info only. */
+        var inFolder = false
 
         init {
             orientation = VERTICAL
@@ -198,28 +223,49 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
             background = context.getDrawable(android.R.drawable.list_selector_background)?.apply { alpha = 0 }
             addView(icon)
             addView(label, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            setOnClickListener { entry?.let { launch(this, it) } }
+            setOnClickListener {
+                folder?.let { openFolder(this, it) } ?: entry?.let {
+                    launch(this, it)
+                    if (inFolder) dismissPopup()
+                }
+            }
             setOnLongClickListener {
-                entry?.let { showMenu(this, it) }
+                folder?.let { showFolderMenu(this, it) } ?: entry?.let { showMenu(this, it, inFolder) }
                 true
             }
         }
 
-        fun bind(e: IconLoader.Entry, badge: Int, s: DrawerStyle) {
+        fun bind(e: IconLoader.Entry, badge: Int, s: DrawerStyle, labelColor: Int = s.labelColor, shadow: Boolean = true) {
             entry = e
+            folder = null
             icon.setImageDrawable(e.icon)
             icon.badge = badge
+            applyCellStyle(s, labelColor, shadow)
+            label.text = e.label
+            contentDescription = if (badge > 0) "${e.label}, $badge" else e.label
+        }
+
+        fun bindFolder(f: FolderEntry, s: DrawerStyle) {
+            entry = null
+            folder = f
+            icon.badge = 0
+            icon.setImageDrawable(FolderPreview(f.apps.take(4).map { it.icon }, night()))
+            applyCellStyle(s, s.labelColor, true)
+            label.text = f.title.ifBlank { app.getString(CommonR.string.hiddenSpace_folder) }
+            contentDescription = label.text
+        }
+
+        private fun applyCellStyle(s: DrawerStyle, labelColor: Int, shadow: Boolean) {
             (icon.layoutParams as LayoutParams).apply {
                 width = s.iconSizePx; height = s.iconSizePx; bottomMargin = s.drawablePaddingPx
                 topMargin = dp(4f)
             }
-            label.text = e.label
             label.setTextSize(TypedValue.COMPLEX_UNIT_PX, s.labelSizePx)
-            label.setTextColor(s.labelColor)
+            label.setTextColor(labelColor)
             label.typeface = s.labelTypeface
             label.maxLines = max(1, s.labelMaxLines)
-            label.setShadowLayer(s.shadowRadius, s.shadowDx, s.shadowDy, s.shadowColor)
-            contentDescription = if (badge > 0) "${e.label}, $badge" else e.label
+            if (shadow) label.setShadowLayer(s.shadowRadius, s.shadowDx, s.shadowDy, s.shadowColor)
+            else label.setShadowLayer(0f, 0f, 0f, 0)
         }
     }
 
@@ -257,12 +303,41 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
         }.onFailure { HiddenSpace.log("launch", it) }
     }
 
-    private fun showMenu(anchor: View, e: IconLoader.Entry) {
-        dismissPopup()
+    private fun night() =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun popupFg() = if (night()) Color.rgb(0xF2, 0xF2, 0xF2) else Color.rgb(0x25, 0x25, 0x25)
+    private fun popupBg() = if (night()) Color.argb(0xF2, 0x26, 0x26, 0x26) else Color.argb(0xF2, 0xFC, 0xFC, 0xFC)
+
+    private fun showMenu(anchor: View, e: IconLoader.Entry, inFolder: Boolean) =
+        showActions(anchor, buildList {
+            // Apps inside a hidden folder belong to the folder: unhide the folder instead.
+            if (!inFolder) add(Action(R.drawable.ic_hidden_space_unhide, CommonR.string.hiddenSpace_unhideApp) {
+                HiddenSpace.unhideFromPanel(e.key)
+            })
+            add(Action(R.drawable.ic_hidden_space_info, CommonR.string.hiddenSpace_appInfo) {
+                runCatching {
+                    app.getSystemService(LauncherApps::class.java).startAppDetailsActivity(
+                        e.key.component, e.key.user, null, null,
+                    )
+                }
+            })
+        })
+
+    private fun showFolderMenu(anchor: View, f: FolderEntry) = showActions(anchor, listOf(
+        Action(R.drawable.ic_hidden_space_unhide, CommonR.string.hiddenSpace_unhideFolder) {
+            HiddenSpace.unhideFolderFromPanel(f.id)
+        },
+    ))
+
+    private class Action(val iconRes: Int, val labelRes: Int, val run: () -> Unit)
+
+    /** One UI-style context menu. Stacks above an open folder popup rather than replacing it. */
+    private fun showActions(anchor: View, actions: List<Action>) {
+        menuPopup?.dismiss()
         anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val fg = if (night) Color.rgb(0xF2, 0xF2, 0xF2) else Color.rgb(0x25, 0x25, 0x25)
-        val bg = if (night) Color.argb(0xF2, 0x26, 0x26, 0x26) else Color.argb(0xF2, 0xFC, 0xFC, 0xFC)
+        val fg = popupFg()
+        val bg = popupBg()
         val menu = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8f), 0, dp(8f))
@@ -299,15 +374,9 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
             row.setOnClickListener { window.dismiss(); action() }
             menu.addView(row)
         }
-        item(R.drawable.ic_hidden_space_unhide, CommonR.string.hiddenSpace_unhideApp) {
-            HiddenSpace.unhideFromPanel(e.key)
-        }
-        item(R.drawable.ic_hidden_space_info, CommonR.string.hiddenSpace_appInfo) {
-            runCatching {
-                app.getSystemService(LauncherApps::class.java).startAppDetailsActivity(
-                    e.key.component, e.key.user, null, null,
-                )
-            }
+        for (a in actions) item(a.iconRes, a.labelRes) {
+            dismissPopup()
+            a.run()
         }
         menu.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
@@ -315,7 +384,128 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
         val above = loc[1] - menu.measuredHeight - dp(4f)
         val y = if (above > dp(24f)) above else loc[1] + anchor.height + dp(4f)
         window.showAtLocation(this, Gravity.TOP or Gravity.START, x, y)
+        menuPopup = window
+    }
+
+    // ---- folder popup -------------------------------------------------------------------
+
+    private var openFolderId: Int? = null
+    private var folderGrid: Grid? = null
+    private var folderTitle: TextView? = null
+
+    /** One UI-style open folder: a rounded card with the title and the folder's apps. */
+    private fun openFolder(anchor: View, f: FolderEntry) {
+        dismissPopup()
+        val s = style ?: return
+        val fg = popupFg()
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(popupBg()); cornerRadius = dp(28f).toFloat() }
+            elevation = dp(8f).toFloat()
+            setPadding(dp(12f), dp(20f), dp(12f), dp(16f))
+            clipToOutline = true
+            accessibilityPaneTitle = f.title
+        }
+        val titleView = TextView(context).apply {
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            setTextColor(fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, max(s.labelSizePx * 1.45f, dp(17f).toFloat()))
+            typeface = Typeface.create(s.labelTypeface ?: Typeface.DEFAULT, 600, false)
+            isAccessibilityHeading = true
+            setPadding(dp(12f), 0, dp(12f), dp(12f))
+        }
+        val g = Grid(context).apply { columns = 4 }
+        val inner = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(g, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card.addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        folderGrid = g
+        folderTitle = titleView
+        openFolderId = f.id
+        bindFolderGrid(g, f)
+
+        val margin = dp(24f)
+        val cardWidth = (width - 2 * margin).coerceAtMost(dp(420f)).coerceAtLeast(dp(200f))
+        val maxHeight = (height * 0.7f).roundToInt()
+        card.measure(
+            MeasureSpec.makeMeasureSpec(cardWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST),
+        )
+        val window = PopupWindow(card, cardWidth, card.measuredHeight.coerceAtMost(maxHeight), true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = dp(8f).toFloat()
+            animationStyle = android.R.style.Animation_Dialog
+            setOnDismissListener {
+                if (popup === this) { popup = null; openFolderId = null; folderGrid = null; folderTitle = null }
+                menuPopup?.dismiss()
+            }
+        }
+        anchor.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        window.showAtLocation(this, Gravity.CENTER, 0, 0)
+        // Dim the Hidden Space behind the folder, as One UI does.
+        runCatching {
+            val root = window.contentView.rootView
+            val lp = root.layoutParams as android.view.WindowManager.LayoutParams
+            lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            lp.dimAmount = 0.35f
+            context.getSystemService(android.view.WindowManager::class.java).updateViewLayout(root, lp)
+        }
         popup = window
+    }
+
+    private fun bindFolderGrid(g: Grid, f: FolderEntry) {
+        val s = style ?: return
+        folderTitle?.text = f.title.ifBlank { app.getString(CommonR.string.hiddenSpace_folder) }
+        while (g.childCount > f.apps.size) g.removeViewAt(g.childCount - 1)
+        while (g.childCount < f.apps.size) g.addView(Cell(context).apply { inFolder = true })
+        // Folder cards are opaque surfaces: use the popup text colour, without the wallpaper shadow.
+        f.apps.forEachIndexed { i, e -> (g.getChildAt(i) as Cell).bind(e, badges[e.key] ?: 0, s, popupFg(), shadow = false) }
+    }
+
+    // ---- folder icon --------------------------------------------------------------------
+
+    /**
+     * One UI folder icon: a rounded-square plate with up to four app icons in a 2x2 grid.
+     * Drawn from the members' own icons, so it matches the theme's icon shapes.
+     */
+    private class FolderPreview(private val icons: List<android.graphics.drawable.Drawable>, night: Boolean) :
+        android.graphics.drawable.Drawable() {
+        private val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (night) Color.argb(0x66, 0xFF, 0xFF, 0xFF) else Color.argb(0x99, 0xFF, 0xFF, 0xFF)
+        }
+        private val rect = android.graphics.RectF()
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.isEmpty) return
+            rect.set(b)
+            val radius = b.width() * 0.3f
+            canvas.drawRoundRect(rect, radius, radius, plate)
+            val pad = b.width() * 0.14f
+            val gap = b.width() * 0.06f
+            val cell = (b.width() - 2 * pad - gap) / 2f
+            icons.forEachIndexed { i, d ->
+                val col = i % 2
+                val row = i / 2
+                val l = b.left + pad + col * (cell + gap)
+                val t = b.top + pad + row * (cell + gap)
+                val saved = d.bounds.let { Rect(it) }
+                d.setBounds(l.roundToInt(), t.roundToInt(), (l + cell).roundToInt(), (t + cell).roundToInt())
+                d.draw(canvas)
+                d.bounds = saved
+            }
+        }
+
+        override fun setAlpha(alpha: Int) { plate.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { plate.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     // ---- grid ---------------------------------------------------------------------------
@@ -329,15 +519,22 @@ internal class HiddenSpacePanel(context: Context) : FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val cellW = (width - paddingLeft - paddingRight) / columns
+            // The launcher's own cell height is only a minimum: the label must never be clipped,
+            // whatever the icon view reported (One UI 9 icon views can be shorter than icon + label).
             var tallest = cellHeight
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 c.measure(
                     MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
-                    if (cellHeight > 0) MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY)
-                    else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
                 )
                 tallest = max(tallest, c.measuredHeight)
+            }
+            for (i in 0 until childCount) {
+                getChildAt(i).measure(
+                    MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY),
+                )
             }
             val rows = (childCount + columns - 1) / columns
             setMeasuredDimension(width, paddingTop + paddingBottom + rows * tallest)

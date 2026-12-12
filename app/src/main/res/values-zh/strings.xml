@@ -277,8 +277,21 @@
     </plurals>
     <string name="hideAppDrawerScrollbar_title">隐藏应用抽屉滚动条</string>
     <string name="hideAppDrawerScrollbar_summary">隐藏竖向应用抽屉右侧的滚动条和 A-Z 索引，包括其触摸区域</string>
-    <string name="hiddenSpace_restoreAll_title">恢复所有隐藏的应用</string>
-    <string name="hiddenSpace_restoreAll_summary">将隐藏空间中的所有应用移回应用抽屉</string>
-    <string name="hiddenSpace_restoreAll_confirm">隐藏空间中的所有应用都将回到应用抽屉。</string>
+    <string name="hiddenSpace_restoreAll_title">恢复所有隐藏项</string>
+    <string name="hiddenSpace_restoreAll_summary">将隐藏空间中的所有应用和文件夹移回应用抽屉</string>
+    <string name="hiddenSpace_restoreAll_confirm">隐藏空间中的所有应用和文件夹都将回到应用抽屉。</string>
     <string name="hiddenSpace_workProfile">工作资料 · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">管理隐藏的文件夹</string>
+    <string name="hiddenSpace_manageFolders_summary">在应用抽屉中长按文件夹，然后点按“隐藏文件夹”</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d 个隐藏的文件夹</item>
+        <item quantity="other">%d 个隐藏的文件夹</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d 个应用</item>
+        <item quantity="other">%d 个应用</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">没有隐藏的文件夹。在应用抽屉中长按文件夹，然后点按“隐藏文件夹”。</string>
+    <string name="hiddenSpace_unhideFolder">取消隐藏文件夹</string>
+    <string name="hiddenSpace_untitledFolder">未命名文件夹</string>
 </resources>

@@ -255,6 +255,17 @@ internal object DrawerSync {
         }
     }
 
+    /** The native "hidden by user" type, for folder hide events. */
+    val userHiddenType: Any get() = hiddenTypeUser
+
+    /** Marks [keys] so a native hide of them in the next moments becomes a plain removal. */
+    fun markPending(keys: Set<AppKey>) {
+        synchronized(pendingHide) {
+            val until = SystemClock.uptimeMillis() + PENDING_MS
+            keys.forEach { pendingHide[it] = until }
+        }
+    }
+
     fun requestRestartOnScreenOff() {
         restartPending = true
     }

@@ -62,14 +62,19 @@ object HiddenSpace {
             .onFailure { log("Drawer filter unavailable; Hidden Space disabled", it) }.getOrDefault(false)
 
         if (filter) {
-            val pagedHide = runCatching { context.pagedHideMethodName() }.onFailure { log("DexKit", it) }.getOrNull()
-            runCatching { DrawerSync.install(module, cl, pagedHide) }.onFailure { log("Drawer sync", it) }
-            runCatching { HideAppOption.install(module, cl) }.onFailure { log("Hide app option unavailable", it) }
+            val dex = runCatching { context.drawerMethods() }.onFailure { log("DexKit", it) }.getOrNull()
+            runCatching { DrawerSync.install(module, cl, dex?.pagedHideMethod) }.onFailure { log("Drawer sync", it) }
             HiddenSpaceStore.surfaceReady = true
+            HideAppOption.foldersReady = runCatching {
+                DrawerFolders.install(module, cl, dex?.pagedReloadMethod?.ifEmpty { null })
+                true
+            }.onFailure { log("Folder hooks unavailable; folders stay in the drawer", it) }.getOrDefault(false)
+            runCatching { HideAppOption.install(module, cl) }.onFailure { log("Hide app option unavailable", it) }
         }
 
         HiddenSpaceStore.addListener { previouslyFiltered ->
             DrawerSync.reconcile(previouslyFiltered)
+            if (HideAppOption.foldersReady) runCatching { DrawerFolders.onConfigChanged() }.onFailure { log("folders", it) }
             HiddenSpacePanelHost.onConfigChanged()
         }
     }
@@ -83,26 +88,42 @@ object HiddenSpace {
 
     internal fun unhideFromPanel(key: AppKey) = HiddenSpaceStore.unhide(key)
 
-    // ---- DexKit: the paged drawer's hide method ------------------------------------------------
+    internal fun unhideFolderFromPanel(id: Int) = HiddenSpaceStore.unhideFolder(id)
+
+    // ---- DexKit: paged drawer methods ----------------------------------------------------------
 
     @Serializable
-    private data class Config(override val versionCode: Long, val pagedHideMethod: String) : HookConfig
+    private data class Config(
+        override val versionCode: Long,
+        val pagedHideMethod: String? = null,
+        /** `resetSearchResult`: clears the page items and loads them again. */
+        val pagedReloadMethod: String? = null,
+    ) : HookConfig
 
-    private fun Context.pagedHideMethodName(): String? = getHookConfig<Config>(
-        file = File(filesDir, "OneUIX_HiddenSpaceHookConfig.json"),
+    private fun Context.drawerMethods(): Config? = getHookConfig<Config>(
+        file = File(filesDir, "OneUIX_HiddenSpaceHookConfig_v2.json"),
     ) {
         System.loadLibrary("dexkit")
         DexKitBridge.create(classLoader, true).use { bridge ->
+            val vm = "com.honeyspace.ui.honeypots.applist.viewmodel.ApplistViewModel"
             // ApplistViewModel has two (HiddenType, List) methods; only the hide one checks "hideList".
-            val m = bridge.findMethod {
+            val hide = bridge.findMethod {
                 matcher {
-                    declaredClass("com.honeyspace.ui.honeypots.applist.viewmodel.ApplistViewModel")
+                    declaredClass(vm)
                     paramTypes("com.honeyspace.sdk.database.field.HiddenType", "java.util.List")
                     returnType("void")
                     usingStrings("hideList")
                 }
-            }.singleOrNull() ?: return@use null
-            Config(longVersionCode, m.name)
+            }.singleOrNull()
+            val reload = bridge.findMethod {
+                matcher {
+                    declaredClass(vm)
+                    paramCount(0)
+                    returnType("void")
+                    usingStrings("resetSearchResult, clear items")
+                }
+            }.singleOrNull()
+            Config(longVersionCode, hide?.name, reload?.name)
         }
-    }?.pagedHideMethod
+    }
 }

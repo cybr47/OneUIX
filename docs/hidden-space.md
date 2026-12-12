@@ -104,6 +104,49 @@ behaviour was read from the decompiled code. None of the targets have been run o
 | `VerticalApplistFastScroller` constructor and `onTouchEvent`, `VerticalApplistContainer.onInterceptTouchEvent` | Verified |
 | Translating the drawer's children during the swipe | Experimental: assumes the drawer background, blur and dim are not separate child views |
 | Panel badge drawing and the long-press popup (`PopupWindow`) | Own implementation, styled to match One UI. Not native components |
+| Paged drawer load collector: static `ApplistViewModel` method `(ApplistViewModel, Outcome, LoadType, Continuation)`, single match by signature; a folder arrives as `Outcome.Progress(h8.c)` | Verified |
+| `VerticalApplistViewModel` `(Outcome.Success)` method, single match by signature | Verified |
+| Paged `resetSearchResult` (clears and reloads the page items), found by DexKit through its log string | Verified that it exists. Experimental as a reload after Hide/Unhide folder |
+| Vertical list removal `(List, Function1)` and add `(hh.d)`, single matches by signature | Verified. Experimental as a live hide/unhide of a folder |
+| `FolderItem.FolderEvent.hideApps` (`MutableSharedFlow<HideApps>`), `HideApps(HiddenType, List)` | Verified. Its collector (`vb.c0`) only exists while the folder is open |
+| Hidden Space folder tiles and folder popup | Own implementation, styled to match One UI |
+
+## Folders
+
+* **Hide folder** (long-press a drawer folder). The folder row, its title, children and rank stay in
+  One UI Home's database exactly as they are. The two load paths above stop *displaying* it; Hidden
+  Space shows it as a folder tile and opens it in its own One UI-style folder popup. Unhide folder
+  (long-press the tile, or the settings) displays it again where it was. Locked folders are not
+  offered, since Hidden Space would bypass the lock. If a load hook is missing, the folder simply
+  stays in the drawer.
+* **Hide app** inside a drawer folder. The app goes to Hidden Space as a single app. The open
+  folder is asked to let go of it through its own `hideApps` event, which ends in the native
+  `handleHidden`; Hidden Space turns that into a plain removal. Empty and one-app folders are then
+  handled by One UI Home itself. If the event cannot be delivered, the change applies after the next
+  screen-off restart of One UI Home. Unhiding returns the app to the drawer's top level, not into
+  the folder.
+* The settings keep a snapshot (title, member list) of each hidden folder. The snapshot is shown in
+  "Manage hidden folders" and used before the drawer has loaded.
+
+## Search bar colours
+
+Two tabs, Google (`WidgetSearchBar`, `google_qsb`) and Finder (`HomeSearchBar`, `finder_qsb`), each
+with its own colour (spectrum picker, hex input) and alpha. Blur on/off and the radius are shared.
+
+* The launcher blurs the two bars differently (a pre-blurred captured image versus a real-time blur
+  preset), which is why the same setting looked stronger on the Google bar. Both bars now get
+  their blur from one place: the home wallpaper laid out as the system draws it, downscaled 4x and
+  blurred with a three-pass box blur that approximates a Gaussian. The radius uses Android's
+  radius-to-sigma convention (sigma = 0.57735 * r + 0.5), in dp, so a radius looks the same on
+  both bars.
+* Order, bottom to top: blurred wallpaper, then the colour at the tab's alpha. With blur off the
+  colour sits directly over the wallpaper; at alpha 0 with blur off, a thin outline keeps the bar
+  visible. The launcher's blur and dim layers are hidden.
+* Google: microphone and Lens turn black or white, whichever contrasts better (WCAG) with the
+  colour composited over the average wallpaper behind the bar. The Google logo keeps its colours.
+* Live wallpapers have no still image: the bars then keep the launcher's own blur with the colour
+  over it, and the radius cannot be normalised.
+* Existing settings migrate: the old grey level and transparency become both tabs' colour and alpha.
 
 ## Needs testing on a physical device
 
@@ -114,8 +157,14 @@ on a device:
   drawer children are translated.
 * Switching between paged and vertical modes, rotation, theme or wallpaper colour changes, font
   scale, and the dark and white-background drawers.
-* Hiding an app that is inside a drawer folder: it is shown in Hidden Space. It may stay in the
-  folder until One UI Home rebuilds the folder.
+* Hide folder / Unhide folder in both drawer modes: the paged reload and the vertical list
+  add/remove, rank gaps left on a page, and a folder hidden on a page that is later tidied up.
+* Hide app inside an open drawer folder, including the folder's last two apps.
+* Hidden Space title placement with the search bar at the top and at the bottom of the drawer,
+  and labels with large fonts.
+* Search bar blur: same radius on both bars, behaviour while the home screen pages and the drawer
+  animate, wallpaper changes, rotation, and whether One UI Home may read the wallpaper at all
+  (otherwise the launcher's blur is kept).
 * Search: drawer search uses its own source, so hidden apps still appear in search results.
 * Work profile apps, installing, updating and uninstalling hidden apps, and large hidden lists.
 * TalkBack: the panel hides the drawer from accessibility while open. There is no custom

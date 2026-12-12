@@ -24,6 +24,7 @@ import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.soclear.oneuix.common.Package
+import io.github.soclear.oneuix.common.SearchBarConfig
 import io.github.soclear.oneuix.hook.HomeSearchBarStyle
 import io.github.soclear.oneuix.hook.util.HookConfig
 import io.github.soclear.oneuix.hook.util.afterAttach
@@ -463,21 +464,26 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
-    fun modifyHomeSearchBar(colorLevel: Float, transparency: Float) {
+    fun modifyHomeSearchBar(config: SearchBarConfig) {
         if (param.packageName != Package.LAUNCHER) return
-        val style = HomeSearchBarStyle(colorLevel, transparency)
-        // WidgetSearchBar hosts the Google search widget and paints the pill with its own blur and
-        // dim layers. It is found when it attaches to a window: unlike a constructor or a small
-        // internal method, that framework call is not inlined away.
-        try {
-            val bar = param.classLoader.loadClass("com.honeyspace.ui.common.qsb.WidgetSearchBar")
-            xposedModule.hook(bar.getDeclaredMethod("onAttachedToWindow")).intercept { chain ->
-                val result = chain.proceed()
-                (chain.thisObject as? View)?.let(style::track)
-                result
+        val style = HomeSearchBarStyle(config)
+        // WidgetSearchBar hosts the Google search widget, HomeSearchBar is Samsung's Finder bar; each
+        // paints its pill with its own blur and dim layers. They are found when they attach to a
+        // window: unlike a constructor or a small internal method, that call is not inlined away.
+        for ((name, kind) in listOf(
+            "com.honeyspace.ui.common.qsb.WidgetSearchBar" to HomeSearchBarStyle.Kind.GOOGLE,
+            "com.honeyspace.ui.common.qsb.HomeSearchBar" to HomeSearchBarStyle.Kind.FINDER,
+        )) {
+            try {
+                val bar = param.classLoader.loadClass(name)
+                xposedModule.hook(bar.getDeclaredMethod("onAttachedToWindow")).intercept { chain ->
+                    val result = chain.proceed()
+                    (chain.thisObject as? View)?.let { style.track(it, kind) }
+                    result
+                }
+            } catch (t: Throwable) {
+                xlog(t)
             }
-        } catch (t: Throwable) {
-            xlog(t)
         }
         // With HomeUp's DIY home screen the widget container is not always inside a WidgetSearchBar,
         // so it is also found through the launcher's own calls on it. A container inside a

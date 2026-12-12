@@ -7,7 +7,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import io.github.soclear.oneuix.common.HiddenAppKey
+import io.github.soclear.oneuix.common.HiddenFolder
 import io.github.soclear.oneuix.common.HiddenSpaceConfig
+import io.github.soclear.oneuix.common.IgnoreUnknownKeysJson
+import kotlinx.serialization.builtins.ListSerializer
 import io.github.soclear.oneuix.common.Package
 import io.github.soclear.oneuix.ui.dataStore
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +39,13 @@ class HiddenSpaceSyncReceiver : BroadcastReceiver() {
         val revision = intent.getLongExtra(HiddenSpaceConfig.EXTRA_REVISION, -1L)
         if (revision < 0 || apps.size > HiddenSpaceConfig.MAX_HIDDEN_APPS) return
         val valid = apps.filter { HiddenAppKey.decode(it) != null }.toSet()
+        // Folders are optional (absent from older module builds running in Home: keep ours then).
+        val folders: List<HiddenFolder>? = intent.getStringExtra(HiddenSpaceConfig.EXTRA_FOLDERS)
+            ?.takeIf { it.length <= 1_000_000 }
+            ?.let { json ->
+                runCatching { IgnoreUnknownKeysJson.decodeFromString(ListSerializer(HiddenFolder.serializer()), json) }.getOrNull()
+            }
+            ?.let(HiddenFolder::sanitize)
 
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -45,7 +55,7 @@ class HiddenSpaceSyncReceiver : BroadcastReceiver() {
                 context.applicationContext.dataStore.updateData { current ->
                     val hs = current.other.hiddenSpace
                     if (revision <= hs.revision) current
-                    else current.copy(other = current.other.copy(hiddenSpace = hs.copy(hiddenApps = valid, revision = revision)))
+                    else current.copy(other = current.other.copy(hiddenSpace = hs.copy(hiddenApps = valid, hiddenFolders = folders ?: hs.hiddenFolders, revision = revision)))
                 }
             } catch (e: Exception) {
                 Log.w("OneUIX", "Cannot store Hidden Space change from Home", e)

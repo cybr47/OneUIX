@@ -188,8 +188,20 @@ internal object HiddenSpacePanelHost {
     }
 
     private fun loadData(panel: HiddenSpacePanel) {
-        val keys = HiddenSpaceStore.hidden.toList()
-        IconLoader.load(keys) { list, badges -> panel.setEntries(list, badges) }
+        val appKeys = HiddenSpaceStore.hidden
+        // Folder members: the live folder when the drawer has loaded it, else the saved snapshot.
+        val folderMembers = HiddenSpaceStore.config.hiddenFolders.map { f ->
+            Triple(f.id, DrawerFolders.liveTitle(f.id) ?: f.title,
+                DrawerFolders.liveMembers(f.id) ?: f.members.mapNotNull(HiddenSpaceStore::decode))
+        }
+        val keys = LinkedHashSet<AppKey>(appKeys).apply { folderMembers.forEach { addAll(it.third) } }.toList()
+        IconLoader.load(keys) { list, badges ->
+            val byKey = list.associateBy { it.key }
+            val folders = folderMembers.map { (id, title, members) ->
+                HiddenSpacePanel.FolderEntry(id, title, members.mapNotNull(byKey::get))
+            }
+            panel.setEntries(list.filter { it.key in appKeys }, folders, badges)
+        }
     }
 
     /** Package or hidden-set change: refresh entries in the background. */
@@ -549,17 +561,24 @@ internal object HiddenSpacePanelHost {
             val cloc = IntArray(2).also { c.getLocationInWindow(it) }
             side = max(0, loc[0] - cloc[0] - c.translationX.roundToInt() + list.paddingLeft)
         }
-        var titleTop = fallback.titleTopPx
+        // Title sits just under the status bar, like the OxygenOS hidden-space header. The search
+        // bar is only used as an anchor when it is at the top of the drawer: on One UI 9 it moves to
+        // the bottom, and anchoring to it there left most of the panel empty.
+        val density = c.resources.displayMetrics.density
+        val statusTop = c.rootWindowInsets?.getInsets(WindowInsets.Type.statusBars())?.top ?: 0
+        var titleTop = if (statusTop > 0) statusTop + (12 * density).roundToInt() else fallback.titleTopPx
         var titleHeight = fallback.titleHeightPx
         val search = if (searchBarId != 0) c.findViewById<View>(searchBarId) else null
-        if (search != null && search.isShown && search.height > 0) {
+        if (search != null && search.isShown && search.height > 0 && c.height > 0) {
             val loc = IntArray(2).also { search.getLocationInWindow(it) }
             val cloc = IntArray(2).also { c.getLocationInWindow(it) }
-            titleTop = loc[1] - cloc[1]
-            titleHeight = search.height
-        } else {
-            c.rootWindowInsets?.getInsets(WindowInsets.Type.statusBars())?.let { titleTop = it.top + (16 * c.resources.displayMetrics.density).roundToInt() }
+            val y = loc[1] - cloc[1]
+            if (y in 0 until c.height / 4) {
+                titleTop = y
+                titleHeight = search.height
+            }
         }
+        titleTop = titleTop.coerceIn(0, (120 * density).roundToInt())
         val cellHeight = icon?.let { ic ->
             val parent = ic.parent as? View
             if (parent != null && parent !== list && parent.height in ic.height..ic.height * 2) parent.height else ic.height

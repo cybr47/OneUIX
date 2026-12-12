@@ -16,10 +16,12 @@ import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.common.BuildConfig
 import io.github.soclear.oneuix.common.HiddenAppKey
 import io.github.soclear.oneuix.common.HiddenSpaceConfig
+import io.github.soclear.oneuix.common.HiddenFolder
 import io.github.soclear.oneuix.common.IgnoreUnknownKeysJson
 import io.github.soclear.oneuix.common.Preference
 import io.github.soclear.oneuix.hook.fod.FodRefreshSecurity
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.decodeFromStream
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -109,13 +111,40 @@ internal object HiddenSpaceStore {
         mutate { it - encoded }
     }
 
-    private fun mutate(transform: (Set<String>) -> Set<String>) {
+    private fun mutate(transform: (Set<String>) -> Set<String>) = mutateConfig { old ->
+        old.copy(hiddenApps = transform(old.hiddenApps).take(HiddenSpaceConfig.MAX_HIDDEN_APPS).toSet())
+    }
+
+    private fun mutateConfig(transform: (HiddenSpaceConfig) -> HiddenSpaceConfig) {
         val old = config
-        val nextApps = transform(old.hiddenApps).take(HiddenSpaceConfig.MAX_HIDDEN_APPS).toSet()
-        if (nextApps == old.hiddenApps) return
-        val next = old.copy(hiddenApps = nextApps, revision = nextRevision(old.revision))
-        apply(next)
+        val changed = transform(old)
+        val sanitized = changed.copy(hiddenFolders = HiddenFolder.sanitize(changed.hiddenFolders))
+        if (sanitized.copy(revision = old.revision) == old) return
+        apply(sanitized.copy(revision = nextRevision(old.revision)))
         publishToSettings()
+    }
+
+    // ---- folders --------------------------------------------------------------------------
+
+    /** Ids of drawer folders that are hidden and should be filtered out of the drawer now. */
+    val activeHiddenFolders: Set<Int>
+        get() = if (filtering) config.hiddenFolders.mapTo(HashSet()) { it.id } else emptySet()
+
+    fun hideFolder(folder: HiddenFolder) = mutateConfig { c ->
+        c.copy(hiddenFolders = c.hiddenFolders.filter { it.id != folder.id } + folder)
+    }
+
+    fun unhideFolder(id: Int) = mutateConfig { c -> c.copy(hiddenFolders = c.hiddenFolders.filter { it.id != id }) }
+
+    /**
+     * Keeps the snapshot (title, members) of a hidden folder in step with the launcher's live
+     * folder. Order of the list (the order folders were hidden) is preserved.
+     */
+    fun refreshFolder(folder: HiddenFolder) {
+        val current = config.hiddenFolders.firstOrNull { it.id == folder.id } ?: return
+        val next = folder.sanitized()
+        if (current == next) return
+        mutateConfig { c -> c.copy(hiddenFolders = c.hiddenFolders.map { if (it.id == next.id) next else it }) }
     }
 
     private fun nextRevision(old: Long) = maxOf(old + 1, System.currentTimeMillis())
@@ -145,6 +174,8 @@ internal object HiddenSpaceStore {
         val serial = runCatching { userManager.getSerialNumberForUser(key.user) }.getOrDefault(-1L)
         return HiddenAppKey(serial, key.component.packageName, key.component.className).encode()
     }
+
+    fun decode(value: String): AppKey? = HiddenAppKey.decode(value)?.let(::resolveKey)
 
     private fun resolveKey(k: HiddenAppKey): AppKey? {
         val user = runCatching { userManager.getUserForSerialNumber(k.userSerial) }.getOrNull() ?: return null
@@ -192,6 +223,10 @@ internal object HiddenSpaceStore {
                 .putExtra(HiddenSpaceConfig.EXTRA_APPS, ArrayList(c.hiddenApps))
                 .putExtra(HiddenSpaceConfig.EXTRA_REVISION, c.revision)
                 .putExtra(HiddenSpaceConfig.EXTRA_ENABLED, c.enabled)
+                .putExtra(
+                    HiddenSpaceConfig.EXTRA_FOLDERS,
+                    IgnoreUnknownKeysJson.encodeToString(ListSerializer(HiddenFolder.serializer()), c.hiddenFolders),
+                )
             val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
             app.sendBroadcast(intent, null, options)
         }.onFailure { HiddenSpace.log("Cannot notify OneUIX settings", it) }

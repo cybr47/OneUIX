@@ -196,10 +196,17 @@
     <string name="hideAppsSearchBar_title">Hide search bar on app screen</string>
     <string name="restartOneUIHome">Restart OneUI Home</string>
     <string name="searchBarColors_title">Search bar colors</string>
-    <string name="searchBarColors_summary">Adjust the home-screen Google search bar background. Force stop One UI Home after changing.</string>
-    <string name="searchBarColor_title">Background color (black to white)</string>
-    <string name="searchBarTransparency_title">Background transparency</string>
+    <string name="searchBarColors_summary">Colour, alpha and blur of the home screen search bar. Force stop One UI Home after changing.</string>
     <string name="searchBarColor_value">%1$s: %2$d%%</string>
+    <string name="searchBar_tabGoogle">Google</string>
+    <string name="searchBar_tabFinder">Finder</string>
+    <string name="searchBarColor_custom">Background colour</string>
+    <string name="searchBarAlpha_title">Alpha</string>
+    <string name="searchBarColor_hex">Hex colour</string>
+    <string name="searchBarColor_hexInvalid">Use #RGB or #RRGGBB</string>
+    <string name="searchBarBlur_title">Blur</string>
+    <string name="searchBarBlur_summary">Blurs the wallpaper behind both bars; the same radius looks the same on Google and Finder</string>
+    <string name="searchBarBlur_radius">Blur radius: %1$d dp</string>
     <string name="removeShortcutBadge_title">Remove bottom-right shortcut badge</string>
     <string name="removeShortcutBadge_summary">Remove the original app badge from the bottom-right corner of home screen shortcuts</string>
     <string name="watchPairing_connectionMode_title">Watch connection mode</string>
@@ -292,8 +299,21 @@
     </plurals>
     <string name="hideAppDrawerScrollbar_title">Hide app drawer scrollbar</string>
     <string name="hideAppDrawerScrollbar_summary">Hide the scroller and A-Z index on the right side of the vertical app drawer, including its touch area</string>
-    <string name="hiddenSpace_restoreAll_title">Restore all hidden apps</string>
-    <string name="hiddenSpace_restoreAll_summary">Move every app in Hidden Space back to the app drawer</string>
-    <string name="hiddenSpace_restoreAll_confirm">All apps in Hidden Space will return to the app drawer.</string>
+    <string name="hiddenSpace_restoreAll_title">Restore all hidden items</string>
+    <string name="hiddenSpace_restoreAll_summary">Move every app and folder in Hidden Space back to the app drawer</string>
+    <string name="hiddenSpace_restoreAll_confirm">All apps and folders in Hidden Space will return to the app drawer.</string>
     <string name="hiddenSpace_workProfile">Work profile · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">Manage hidden folders</string>
+    <string name="hiddenSpace_manageFolders_summary">Long-press a folder in the app drawer and tap Hide folder</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d hidden folder</item>
+        <item quantity="other">%d hidden folders</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">No hidden folders. Long-press a folder in the app drawer and tap Hide folder.</string>
+    <string name="hiddenSpace_unhideFolder">Unhide folder</string>
+    <string name="hiddenSpace_untitledFolder">Untitled folder</string>
 </resources>

@@ -21,14 +21,21 @@ import io.github.soclear.oneuix.common.R as CommonR
  *   `getOption(...)`, then calls `setClose(close)`.
  * - `GlobalOption(int iconRes, int labelRes, PopupAnchorInfo, Context, HoneyPot)`, a concrete class
  *   with `setIconAndLabel(ImageView, TextView?, boolean)`, `onClick(View)` and `getClose()`.
- * - `PopupAnchorInfo.isAppListItem()` is true only for drawer items (h8.d / hh.d), and
- *   `isItemInFolder()` / `isFolderItem()` exclude folders.
+ * - `PopupAnchorInfo.isAppListItem()` is true only for drawer items (h8.d / hh.d) and for items of
+ *   a drawer folder (hb.v returns false for home-screen folders). `isFolderItem()` marks a drawer
+ *   folder (h8.c / hh.c), `isItemInFolder()` an app inside an open folder.
+ *
+ * The same option reads "Hide folder" on a drawer folder (see [DrawerFolders]). Locked folders
+ * (One UI folder lock) are never offered: Hidden Space would bypass the lock.
  *
  * Experimental: where the launcher places a 3rd-party option within its list (not verified on a
  * device; One UI Home could cap the number of global options shown).
  */
 internal object HideAppOption {
     private val ours: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
+
+    /** Set when [DrawerFolders] installed: folder options are only offered then. */
+    var foldersReady = false
 
     fun install(module: XposedModule, cl: ClassLoader) {
         val optionView = cl.loadClass("com.honeyspace.ui.common.quickoption.GlobalOptionView")
@@ -41,6 +48,7 @@ internal object HideAppOption {
         val isAppListItem = anchorInfo.getMethod("isAppListItem")
         val isItemInFolder = anchorInfo.getMethod("isItemInFolder")
         val isFolderItem = anchorInfo.getMethod("isFolderItem")
+        val isLocked = runCatching { anchorInfo.getMethod("isLocked") }.getOrNull()
         val getItemInfo = anchorInfo.getMethod("getItemInfo")
         val ctor = option.getConstructor(
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, anchorInfo,
@@ -62,6 +70,13 @@ internal object HideAppOption {
         val fgColor = res.getIdentifier("quick_option_global_option_fg_color", "color", pkg)
         if (fallbackIcon == 0 || fallbackLabel == 0) error("quick option resources missing")
 
+        fun folderOf(info: Any?): Any? {
+            info ?: return null
+            if (!foldersReady || isFolderItem.invoke(info) != true) return null
+            if (isLocked != null && isLocked.invoke(info) == true) return null
+            return DrawerFolders.folderOf(info)
+        }
+
         fun appKeyOf(info: Any?): AppKey? {
             val item = info?.let { runCatching { getItemInfo.invoke(it) }.getOrNull() } ?: return null
             if (!appItem.isInstance(item)) return null
@@ -73,10 +88,11 @@ internal object HideAppOption {
                 "isSupported" -> {
                     val info = args?.getOrNull(1)
                     HiddenSpaceStore.filtering && info != null && runCatching {
-                        isAppListItem.invoke(info) == true &&
-                            isItemInFolder.invoke(info) != true &&
-                            isFolderItem.invoke(info) != true &&
-                            appKeyOf(info) != null
+                        isAppListItem.invoke(info) == true && when {
+                            isFolderItem.invoke(info) == true -> folderOf(info) != null
+                            isItemInFolder.invoke(info) == true -> foldersReady && appKeyOf(info) != null
+                            else -> appKeyOf(info) != null
+                        }
                     }.getOrDefault(false)
                 }
                 "getOption" -> {
@@ -107,7 +123,11 @@ internal object HideAppOption {
             if (iconFilter && fgColor != 0) {
                 icon.imageTintList = ColorStateList.valueOf(icon.resources.getColor(fgColor, icon.context.theme))
             }
-            val text = HiddenSpaceStore.app.getString(CommonR.string.hiddenSpace_hideApp)
+            val info = runCatching { getItemInfoOfOption.invoke(o) }.getOrNull()
+            val forFolder = runCatching { folderOf(info) != null }.getOrDefault(false)
+            val text = HiddenSpaceStore.app.getString(
+                if (forFolder) CommonR.string.hiddenSpace_hideFolder else CommonR.string.hiddenSpace_hideApp,
+            )
             label?.text = text
             icon.contentDescription = text
             null
@@ -117,10 +137,20 @@ internal object HideAppOption {
             val o = chain.thisObject
             if (o == null || synchronized(ours) { o !in ours }) return@intercept chain.proceed()
             runCatching {
-                val key = appKeyOf(getItemInfoOfOption.invoke(o))
+                val info = getItemInfoOfOption.invoke(o)
+                val folder = folderOf(info)
+                val inFolder = folder == null && isItemInFolder.invoke(info) == true
+                val key = if (folder == null) appKeyOf(info) else null
                 // kotlin.jvm.functions.Function0 of the launcher's class loader, not ours.
                 getClose.invoke(o)?.let { close -> HsReflect.method(close.javaClass, "invoke", 0)?.invoke(close) }
-                if (key != null) HiddenSpace.hideFromDrawer(key)
+                when {
+                    folder != null -> DrawerFolders.hideFolder(folder)
+                    key != null && inFolder -> {
+                        HiddenSpace.hideFromDrawer(key)
+                        if (!DrawerFolders.hideInFolder(key)) DrawerSync.requestRestartOnScreenOff()
+                    }
+                    key != null -> HiddenSpace.hideFromDrawer(key)
+                }
             }.onFailure { HiddenSpace.log("Hide app", it) }
             null
         }

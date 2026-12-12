@@ -19,6 +19,13 @@ data class HiddenSpaceConfig(
     val hiddenApps: Set<String> = emptySet(),
     val hideAppDrawerScrollbar: Boolean = false,
     val revision: Long = 0L,
+    /**
+     * Whole app-drawer folders moved to Hidden Space. The folder itself (id, title, contents, rank)
+     * stays in One UI Home's database untouched; the launcher only stops displaying it in the drawer
+     * and shows it in Hidden Space instead. [HiddenFolder.title] and [HiddenFolder.members] are a
+     * snapshot for the settings screen and for drawing the folder before the drawer has loaded.
+     */
+    val hiddenFolders: List<HiddenFolder> = emptyList(),
 ) {
     val hiddenKeys: Set<HiddenAppKey>
         get() = hiddenApps.mapNotNullTo(LinkedHashSet()) { HiddenAppKey.decode(it) }
@@ -33,9 +40,40 @@ data class HiddenSpaceConfig(
         const val EXTRA_APPS = "apps"
         const val EXTRA_REVISION = "revision"
         const val EXTRA_ENABLED = "enabled"
+        /** JSON-encoded `List<HiddenFolder>`. */
+        const val EXTRA_FOLDERS = "folders"
 
         /** Upper bound for a sane list; protects both processes from oversized broadcasts. */
         const val MAX_HIDDEN_APPS = 2000
+        const val MAX_HIDDEN_FOLDERS = 200
+        const val MAX_FOLDER_MEMBERS = 500
+        const val MAX_FOLDER_TITLE = 200
+    }
+}
+
+/**
+ * An app-drawer folder hidden as a whole.
+ *
+ * [id] is One UI Home's folder item id (stable while the folder exists). [members] are encoded
+ * [HiddenAppKey]s in the folder's rank order.
+ */
+@Serializable
+data class HiddenFolder(
+    val id: Int,
+    val title: String = "",
+    val members: List<String> = emptyList(),
+) {
+    fun sanitized(): HiddenFolder = copy(
+        title = title.take(HiddenSpaceConfig.MAX_FOLDER_TITLE),
+        members = members.asSequence().filter { HiddenAppKey.decode(it) != null }.distinct()
+            .take(HiddenSpaceConfig.MAX_FOLDER_MEMBERS).toList(),
+    )
+
+    companion object {
+        /** Drops invalid and duplicate folders and caps the list; keeps the first entry of an id. */
+        fun sanitize(folders: List<HiddenFolder>): List<HiddenFolder> =
+            folders.asSequence().filter { it.id > 0 }.distinctBy { it.id }
+                .take(HiddenSpaceConfig.MAX_HIDDEN_FOLDERS).map { it.sanitized() }.toList()
     }
 }
 

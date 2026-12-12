@@ -277,8 +277,21 @@
     </plurals>
     <string name="hideAppDrawerScrollbar_title">앱스 화면 스크롤바 숨기기</string>
     <string name="hideAppDrawerScrollbar_summary">세로 앱스 화면 오른쪽의 스크롤바와 A-Z 색인을 터치 영역까지 숨깁니다</string>
-    <string name="hiddenSpace_restoreAll_title">숨긴 앱 모두 복원</string>
-    <string name="hiddenSpace_restoreAll_summary">숨겨진 공간의 모든 앱을 앱스 화면으로 되돌립니다</string>
-    <string name="hiddenSpace_restoreAll_confirm">숨겨진 공간의 모든 앱이 앱스 화면으로 돌아갑니다.</string>
+    <string name="hiddenSpace_restoreAll_title">숨긴 항목 모두 복원</string>
+    <string name="hiddenSpace_restoreAll_summary">숨겨진 공간의 모든 앱과 폴더를 앱스 화면으로 되돌립니다</string>
+    <string name="hiddenSpace_restoreAll_confirm">숨겨진 공간의 모든 앱과 폴더가 앱스 화면으로 돌아갑니다.</string>
     <string name="hiddenSpace_workProfile">업무 프로필 · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">숨긴 폴더 관리</string>
+    <string name="hiddenSpace_manageFolders_summary">앱스 화면에서 폴더를 길게 누른 후 폴더 숨기기를 누르세요</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">숨긴 폴더 %d개</item>
+        <item quantity="other">숨긴 폴더 %d개</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">앱 %d개</item>
+        <item quantity="other">앱 %d개</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">숨긴 폴더가 없습니다. 앱스 화면에서 폴더를 길게 누른 후 폴더 숨기기를 누르세요.</string>
+    <string name="hiddenSpace_unhideFolder">폴더 숨기기 해제</string>
+    <string name="hiddenSpace_untitledFolder">이름 없는 폴더</string>
 </resources>

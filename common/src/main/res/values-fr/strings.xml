@@ -7,6 +7,9 @@
     <string name="hiddenSpace_title">Espace masqué</string>
     <string name="hiddenSpace_hideApp">Masquer l\'appli</string>
     <string name="hiddenSpace_unhideApp">Afficher l\'appli</string>
+    <string name="hiddenSpace_hideFolder">Masquer le dossier</string>
+    <string name="hiddenSpace_unhideFolder">Afficher le dossier</string>
+    <string name="hiddenSpace_folder">Dossier</string>
     <string name="hiddenSpace_appInfo">Infos sur l\'appli</string>
     <string name="hiddenSpace_empty">Aucune appli masquée</string>
     <string name="hiddenSpace_emptyHint">Balayez vers la droite dans Applis pour ouvrir l\'espace masqué. Choisissez Masquer l\'appli dans le menu d\'appui long pour y déplacer une appli.</string>

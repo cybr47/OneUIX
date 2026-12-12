@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import io.github.soclear.oneuix.R
 import io.github.soclear.oneuix.common.HiddenAppKey
+import io.github.soclear.oneuix.common.HiddenFolder
 import io.github.soclear.oneuix.common.HiddenSpaceConfig
 import io.github.soclear.oneuix.ui.component.SwitchItem
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,7 @@ fun HiddenSpaceSection(
     onManage: () -> Unit,
 ) {
     var confirmRestore by remember { mutableStateOf(false) }
+    var manageFolders by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // Only entries that still resolve to an installed activity are counted.
     val count by produceState(config.hiddenApps.size, config.hiddenApps) {
@@ -94,6 +96,18 @@ fun HiddenSpaceSection(
             leadingContent = { Icon(ImageVector.vectorResource(R.drawable.apps), null) },
             modifier = Modifier.clickable(onClick = onManage),
         )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.hiddenSpace_manageFolders_title)) },
+            supportingContent = {
+                val n = config.hiddenFolders.size
+                Text(
+                    if (n == 0) stringResource(R.string.hiddenSpace_manageFolders_summary)
+                    else pluralStringResource(R.plurals.hiddenSpace_folderCount, n, n),
+                )
+            },
+            leadingContent = { Icon(ImageVector.vectorResource(R.drawable.folder_managed), null) },
+            modifier = Modifier.clickable { manageFolders = true },
+        )
         SwitchItem(
             icon = ImageVector.vectorResource(R.drawable.expand),
             title = stringResource(R.string.hideAppDrawerScrollbar_title),
@@ -105,7 +119,17 @@ fun HiddenSpaceSection(
             headlineContent = { Text(stringResource(R.string.hiddenSpace_restoreAll_title)) },
             supportingContent = { Text(stringResource(R.string.hiddenSpace_restoreAll_summary)) },
             leadingContent = { Icon(ImageVector.vectorResource(R.drawable.visibility), null) },
-            modifier = Modifier.clickable(enabled = config.hiddenApps.isNotEmpty()) { confirmRestore = true },
+            modifier = Modifier.clickable(enabled = config.hiddenApps.isNotEmpty() || config.hiddenFolders.isNotEmpty()) {
+                confirmRestore = true
+            },
+        )
+    }
+
+    if (manageFolders) {
+        HiddenFoldersDialog(
+            folders = config.hiddenFolders,
+            onUnhide = { id -> onChange { c -> c.copy(hiddenFolders = c.hiddenFolders.filter { it.id != id }) } },
+            onDismiss = { manageFolders = false },
         )
     }
 
@@ -117,7 +141,7 @@ fun HiddenSpaceSection(
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = false
-                    onChange { it.copy(hiddenApps = emptySet()) }
+                    onChange { it.copy(hiddenApps = emptySet(), hiddenFolders = emptyList()) }
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
@@ -125,6 +149,50 @@ fun HiddenSpaceSection(
             },
         )
     }
+}
+
+/**
+ * Hidden drawer folders. Folders are hidden from One UI Home's long-press menu (the settings app
+ * cannot see the launcher's folders); here they can be reviewed and returned to the app drawer.
+ */
+@Composable
+private fun HiddenFoldersDialog(
+    folders: List<HiddenFolder>,
+    onUnhide: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.hiddenSpace_manageFolders_title)) },
+        text = {
+            if (folders.isEmpty()) {
+                Text(stringResource(R.string.hiddenSpace_noFolders))
+            } else {
+                LazyColumn {
+                    items(folders, key = { it.id }) { f ->
+                        ListItem(
+                            headlineContent = {
+                                Text(f.title.ifBlank { stringResource(R.string.hiddenSpace_untitledFolder) })
+                            },
+                            supportingContent = {
+                                Text(pluralStringResource(R.plurals.hiddenSpace_folderApps, f.members.size, f.members.size))
+                            },
+                            leadingContent = { Icon(ImageVector.vectorResource(R.drawable.folder_managed), null) },
+                            trailingContent = {
+                                IconButton(onClick = { onUnhide(f.id) }) {
+                                    Icon(
+                                        ImageVector.vectorResource(R.drawable.visibility),
+                                        contentDescription = stringResource(R.string.hiddenSpace_unhideFolder),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
+    )
 }
 
 private class PickerActivity(val key: String, val info: LauncherActivityInfo, val label: String, val work: Boolean)
