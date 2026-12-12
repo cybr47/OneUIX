@@ -2,6 +2,7 @@ package io.github.soclear.oneuix.hook.launcher
 
 import android.appwidget.AppWidgetHostView
 import android.graphics.Point
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
 import android.util.Size
@@ -28,11 +29,15 @@ import kotlin.math.roundToInt
  * - Google content size: `LayoutStyle.getGoogleQSBStyle()` (read once per layout-style update) gives
  *   the Google bar a taller height. The widget is then laid out by `QSBHostViewContainer.updateWidget`
  *   at the size divided by the scale and scaled by it, the way One UI scales widget content: the
- *   result fills the bar and every part of the widget grows in proportion.
- * - Below the Favourite apps: the hotseat's cell layout is placed by its data binding with
+ *   result fills the bar and every part of the widget grows in proportion. The launcher's blur,
+ *   dim and border layers are sized from the widget's background without that scale, so the
+ *   boundary it computes (`getBackgroundBoundary`) is scaled to match.
+ * - Below the Favourite apps: the hotseat (`HotseatContainer`, the root of `hotseat_pot_view`; its
+ *   cell layout only fills it) is placed by its data binding with
  *   `BindingAdapters.setLayoutMarginTop/Bottom` (top = window height - hotseat band), and the search
  *   bar container with `setLayoutMarginBottom` (hotseat band + the container's margin). The hotseat's
- *   icons move up to where the search bars started, and the search bars end where the icons ended. The same values feed `QSBLayoutStyle.createPositionInfo` (the blur capture area) and
+ *   icons move up to where the search bars started, and the search bars end where the icons ended.
+ *   The same values feed `QSBLayoutStyle.createPositionInfo` (the blur capture area) and
  *   `HotseatCellLayout.getCellLayoutPosition` (folder blur positions).
  *
  * Every hook runs when the launcher (re)computes its layout, never per frame. Values are computed
@@ -128,7 +133,7 @@ internal object SearchBarLayout {
         // container's size divided by the scale, like updateWidget does.
         container.declaredMethods.filter { it.name == "onLayoutAppWidget" && it.parameterCount == 0 }.forEach { m ->
             module.hook(m).intercept { chain ->
-                val result = chain.proceed()
+                // Before the launcher's own handling, which sizes the blur layers (below).
                 runCatching {
                     val view = chain.thisObject as? ViewGroup ?: return@runCatching
                     if (!inGoogleBar(view)) return@runCatching
@@ -142,8 +147,33 @@ internal object SearchBarLayout {
                     }
                     scaleHost(host, scale)
                 }
-                result
+                chain.proceed()
             }
+        }
+        // The launcher sizes the Google bar's blur, dim and border layers (and their pill radius,
+        // half the shorter side) from the widget's background, found by summing view offsets and
+        // sizes (RoundedCornerEnforcement.computeRoundedRectangle), which leaves out the host's
+        // scale: the layers kept the 100% size. The boundary is scaled about the host's origin, so
+        // they match the scaled widget.
+        container.declaredMethods.firstOrNull {
+            it.name == "getBackgroundBoundary" && it.parameterCount == 0 && it.returnType == Rect::class.java
+        }?.let { m ->
+            module.hook(m).intercept { chain ->
+                val rect = chain.proceed() as? Rect ?: return@intercept null
+                val view = chain.thisObject as? ViewGroup ?: return@intercept rect
+                val host = hostOf(view) ?: return@intercept rect
+                if (rect.isEmpty || host.scaleX == 1f && host.scaleY == 1f) return@intercept rect
+                val ox = host.left + host.translationX
+                val oy = host.top + host.translationY
+                Rect(
+                    (ox + (rect.left - ox) * host.scaleX).roundToInt(),
+                    (oy + (rect.top - oy) * host.scaleY).roundToInt(),
+                    (ox + (rect.right - ox) * host.scaleX).roundToInt(),
+                    (oy + (rect.bottom - oy) * host.scaleY).roundToInt(),
+                )
+            }
+            // Its only caller; keep the private method from being inlined there.
+            container.declaredMethods.filter { it.name == "updateBlur" && it.parameterCount == 3 }.forEach(module::deoptimize)
         }
     }
 

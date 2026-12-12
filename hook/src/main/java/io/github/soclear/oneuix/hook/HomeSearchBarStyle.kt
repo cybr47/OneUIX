@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
@@ -193,7 +194,9 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         if (blurLayer != null) {
             val overlay = overlays[blurLayer]
             if (nativeBlur) {
-                val o = overlay ?: GradientDrawable().apply { cornerRadius = radius(blurLayer) }.also { overlays[blurLayer] = it }
+                val o = overlay ?: GradientDrawable().also { overlays[blurLayer] = it }
+                val r = if (kind == Kind.GOOGLE) minOf(blurLayer.width, blurLayer.height) / 2f else radius(blurLayer)
+                if (o.cornerRadius != r) o.cornerRadius = r
                 if (o.color?.defaultColor != color.argb) o.setColor(color.argb)
                 if (blurLayer.foreground !== o) blurLayer.foreground = o
             } else if (overlay != null && blurLayer.foreground === overlay) {
@@ -288,9 +291,13 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
 
     private fun radius(view: View) = dimension(view, "homescreen_search_bar_bg_radius") ?: (view.height / 2f)
 
-    /** A taller Google bar (content size) keeps its shape: its corner radius grows with it. */
+    /**
+     * The Google bar is a pill, as One UI draws it (`QSBHostViewContainer.updateBlur`: half the
+     * shorter side of the widget's background), at any content size: its radius is taken from the
+     * bar's final bounds when drawn. The Finder bar keeps the launcher's corner radius.
+     */
     private fun barRadius(view: View, kind: Kind) =
-        if (kind == Kind.GOOGLE) radius(view) * config.googleContentScale else radius(view)
+        if (kind == Kind.GOOGLE) Float.POSITIVE_INFINITY else radius(view)
 
     private fun outlineWidth(view: View) =
         max(1, dimension(view, "homescreen_search_bar_outline_width")?.roundToInt()
@@ -309,9 +316,10 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
 
     /**
      * Pill background: the blurred wallpaper (stretched from its downscaled pixels to the bar) and
-     * the colour over it, clipped to the launcher's corner radius.
+     * the colour over it, clipped to the corner radius (at most half the shorter side of the
+     * current bounds, so a pill stays a pill when the bar's size changes).
      */
-    private class BarBackground(private var cornerRadius: Float) : Drawable() {
+    private class BarBackground(private val cornerRadius: Float) : Drawable() {
         private val blurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -344,7 +352,7 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
             val b = bounds
             if (b.isEmpty) return
             rect.set(b)
-            val r = cornerRadius.coerceAtMost(rect.height() / 2f)
+            val r = radiusFor(b)
             val bmp = bitmap
             if (bmp != null) {
                 matrix.setScale(rect.width() / bmp.width, rect.height() / bmp.height)
@@ -374,7 +382,10 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         override fun getOpacity() = PixelFormat.TRANSLUCENT
 
         override fun getOutline(outline: android.graphics.Outline) {
-            outline.setRoundRect(bounds, cornerRadius.coerceAtMost(bounds.height() / 2f))
+            outline.setRoundRect(bounds, radiusFor(bounds))
         }
+
+        /** Follows the bounds: a pill radius is half the bar's current shorter side. */
+        private fun radiusFor(b: Rect) = cornerRadius.coerceAtMost(minOf(b.width(), b.height()) / 2f)
     }
 }
