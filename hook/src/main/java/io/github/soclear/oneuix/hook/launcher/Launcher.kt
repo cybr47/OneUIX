@@ -467,6 +467,10 @@ object Launcher {
     fun modifyHomeSearchBar(config: SearchBarConfig) {
         if (param.packageName != Package.LAUNCHER) return
         val style = HomeSearchBarStyle(config)
+        // Rim, Google content size and the bars' place: the launcher's own layout, changed where it
+        // is computed (each part only when its option differs from One UI's look).
+        SearchBarLayout.onRimColor = style::refresh
+        SearchBarLayout.install(xposedModule, param.classLoader, config)
         // WidgetSearchBar hosts the Google search widget, HomeSearchBar is Samsung's Finder bar; each
         // paints its pill with its own blur and dim layers. They are found when they attach to a
         // window: unlike a constructor or a small internal method, that call is not inlined away.

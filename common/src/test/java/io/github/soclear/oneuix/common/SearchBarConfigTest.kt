@@ -70,4 +70,21 @@ class SearchBarConfigTest {
         val saved = legacy.copy(searchBar = SearchBarConfig(blurEnabled = false))
         assertFalse(saved.searchBarStyle.blurEnabled)
     }
+
+    @Test
+    fun newOptionsDefaultToTheCurrentLook() {
+        val c = SearchBarConfig()
+        assertFalse(c.googleRim)
+        assertTrue(c.finderRim)
+        assertEquals(1f, c.googleContentScale)
+        assertFalse(c.belowHotseat)
+    }
+
+    @Test
+    fun contentScaleIsClampedToWholePercents() {
+        assertEquals(1f, SearchBarConfig(googleContentScale = 0.5f).sanitized().googleContentScale)
+        assertEquals(1.5f, SearchBarConfig(googleContentScale = 9f).sanitized().googleContentScale)
+        assertEquals(1.23f, SearchBarConfig(googleContentScale = 1.2345f).sanitized().googleContentScale)
+        assertEquals(1f, SearchBarConfig(googleContentScale = Float.NaN).sanitized().googleContentScale)
+    }
 }

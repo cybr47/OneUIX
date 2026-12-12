@@ -12,6 +12,12 @@ import kotlin.math.roundToInt
  * Android's radius-to-sigma convention (sigma = 0.57735 * radius + 0.5, as RenderEffect and
  * BlurMaskFilter use it). Both bars are blurred by the same code from the same wallpaper pixels, so
  * a radius looks equally strong on either bar.
+ *
+ * [googleRim] / [finderRim]: the thin native outline One UI Home draws around the Finder bar. Finder
+ * shows it by default (the launcher's own look), Google does not (the launcher's own look too).
+ * [googleContentScale]: 1.0..1.5, the Google bar's height and content size (Finder is unaffected).
+ * [belowHotseat]: the two bars sit under the Favourite apps row instead of above it; read once when
+ * One UI Home starts.
  */
 @Serializable
 data class SearchBarConfig(
@@ -19,17 +25,26 @@ data class SearchBarConfig(
     val finder: SearchBarColor = SearchBarColor(),
     val blurEnabled: Boolean = true,
     val blurRadiusDp: Float = DEFAULT_BLUR_DP,
+    val googleRim: Boolean = false,
+    val finderRim: Boolean = true,
+    val googleContentScale: Float = 1f,
+    val belowHotseat: Boolean = false,
 ) {
     /** Values a damaged or hand-edited preference could carry, brought into range. */
     fun sanitized() = copy(
         google = google.sanitized(),
         finder = finder.sanitized(),
         blurRadiusDp = if (blurRadiusDp.isFinite()) blurRadiusDp.coerceIn(0f, MAX_BLUR_DP) else DEFAULT_BLUR_DP,
+        googleContentScale = if (googleContentScale.isFinite()) {
+            // Whole percent steps, as the slider offers them.
+            (googleContentScale.coerceIn(1f, MAX_CONTENT_SCALE) * 100f).roundToInt() / 100f
+        } else 1f,
     )
 
     companion object {
         const val DEFAULT_BLUR_DP = 20f
         const val MAX_BLUR_DP = 60f
+        const val MAX_CONTENT_SCALE = 1.5f
 
         /**
          * The previous single-bar option: a grey level and a background transparency, applied to

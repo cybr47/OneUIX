@@ -60,8 +60,8 @@ import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
 
 /**
- * Search bar colours: a Google tab and a Finder tab with the same controls and their own values
- * (colour, alpha), then the blur shared by both bars.
+ * Search bar look: a Google tab and a Finder tab with the same controls and their own values
+ * (colour, alpha, rim; content size for Google), then the blur shared by both bars and their place.
  */
 @Composable
 fun SearchBarSettings(config: SearchBarConfig, onChange: (SearchBarConfig) -> Unit) {
@@ -99,6 +99,34 @@ fun SearchBarSettings(config: SearchBarConfig, onChange: (SearchBarConfig) -> Un
                 )
             }
         }
+        androidx.compose.runtime.key(tab) {
+            SwitchItem(
+                title = stringResource(R.string.searchBarRim_title),
+                summary = stringResource(R.string.searchBarRim_summary),
+                checked = if (tab == 0) config.googleRim else config.finderRim,
+                onCheckedChange = { onChange(if (tab == 0) config.copy(googleRim = it) else config.copy(finderRim = it)) },
+            )
+            if (tab == 0) {
+                var scale by remember(config.googleContentScale) { mutableFloatStateOf(config.googleContentScale) }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.searchBarContentSize_title, (scale * 100).roundToInt()))
+                    Slider(
+                        value = scale,
+                        // Whole percent steps.
+                        onValueChange = { scale = (it * 100).roundToInt() / 100f },
+                        valueRange = 1f..SearchBarConfig.MAX_CONTENT_SCALE,
+                        onValueChangeFinished = { onChange(config.copy(googleContentScale = scale)) },
+                    )
+                }
+            }
+        }
+        SwitchItem(
+            icon = ImageVector.vectorResource(R.drawable.position_bottom_right),
+            title = stringResource(R.string.searchBarBelowHotseat_title),
+            summary = stringResource(R.string.searchBarBelowHotseat_summary),
+            checked = config.belowHotseat,
+            onCheckedChange = { onChange(config.copy(belowHotseat = it)) },
+        )
     }
 }
 

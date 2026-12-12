@@ -110,6 +110,7 @@ behaviour was read from the decompiled code. None of the targets have been run o
 | Vertical list removal `(List, Function1)` and add `(hh.d)`, single matches by signature | Verified. Experimental as a live hide/unhide of a folder |
 | `FolderItem.FolderEvent.hideApps` (`MutableSharedFlow<HideApps>`), `HideApps(HiddenType, List)` | Verified. Its collector (`vb.c0`) only exists while the folder is open |
 | Hidden Space folder tiles and folder popup | Own implementation, styled to match One UI |
+| `AppscreenPot.onPlayEnded(HoneyState, long)` and `changeState(HoneyState, boolean, float, boolean, Function3)`, `com.honeyspace.sdk.HomeScreen` | Verified. Resets Hidden Space when the drawer is left for the home screen |
 
 ## Folders
 
@@ -148,6 +149,18 @@ with its own colour (spectrum picker, hex input) and alpha. Blur on/off and the 
   over it, and the radius cannot be normalised.
 * Existing settings migrate: the old grey level and transparency become both tabs' colour and alpha.
 
+### Rim, Google content size, position
+
+| Option | How | Verified target |
+|---|---|---|
+| Show rim (Finder, on by default) | One UI's Finder rim is the bar's foreground, built by `HomeSearchBar.createOutlineDrawable(fill, stroke)`: a `GradientDrawable` stroked `homescreen_search_bar_outline_width` wide in `QSBBackgroundInfo.outlineColor`. Off: the factory is asked for no stroke, which its own code skips; nothing is drawn over the bar. | `HomeSearchBar.createOutlineDrawable(int, int)` |
+| Show rim (Google, off by default) | The same width and the native outline colour (recorded from that factory and from `QSBHostViewContainer.updateBorder`), drawn by the bar's background with the bar's corner radius. Off: the previous look. | `QSBHostViewContainer.updateBorder(float)` |
+| Content size (Google, 100-150 %) | `LayoutStyle.getGoogleQSBStyle()` gives the bar a taller height; `QSBHostViewContainer.updateWidget(Size, Bundle)` then lays the widget out at that size divided by the scale (with matching widget options) and scales it, which is how One UI scales widget content. Home Up's widget content size does not apply to the search widget, so the two never multiply. The Finder bar is unchanged. | `LayoutStyle.getGoogleQSBStyle()`, `QSBHostViewContainer.updateWidget`, `onLayoutAppWidget` |
+| Below the Favourite apps (restart) | The hotseat's cell layout and the search bar container are placed by data binding through `BindingAdapters.setLayoutMarginTop/Bottom`. The hotseat moves up so that its icons start where the bars started; the bars end where the icons ended. Total height, gaps and the navigation clearance stay as One UI computed them; the workspace grid is not touched. The blur capture area (`createPositionInfo`) and folder blur in the hotseat (`getCellLayoutPosition`) follow. A vertical (landscape) or taskbar hotseat is left alone. | `BindingAdapters.setLayoutMarginTop/Bottom(View, int)`, `QSBLayoutStyle.createLayoutStyle/createPositionInfo/update/setSupported`, `HotseatCellLayout.getCellLayoutPosition` |
+
+All of these hook the launcher's layout computation (run when it lays out or restyles the home
+screen), not drawing or layout callbacks. Like the colours, they are read when One UI Home starts.
+
 ## Needs testing on a physical device
 
 The code compiles, and the debug and release APKs build. Everything below still has to be checked
@@ -165,6 +178,13 @@ on a device:
 * Search bar blur: same radius on both bars, behaviour while the home screen pages and the drawer
   animate, wallpaper changes, rotation, and whether One UI Home may read the wallpaper at all
   (otherwise the launcher's blur is kept).
+* Hidden Space reset: leave Hidden Space with back, home, an app launch or the recents gesture,
+  then reopen the drawer (paged and vertical): it must open on the normal drawer.
+* Search bars below the Favourite apps: tapping both bars, the hotseat's drag and drop, the
+  navigation bar and gesture area, Home Up hotseat settings, and the app-close animation.
+* Google content size at 150 %: icon sharpness, the bar against the bottom workspace row in the
+  original position, and the widget after Google app updates.
+* Rims in light and dark mode, and the Finder rim turned off.
 * Search: drawer search uses its own source, so hidden apps still appear in search results.
 * Work profile apps, installing, updating and uninstalling hidden apps, and large hidden lists.
 * TalkBack: the panel hides the drawer from accessibility while open. There is no custom

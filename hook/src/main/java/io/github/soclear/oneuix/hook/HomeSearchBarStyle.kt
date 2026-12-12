@@ -20,6 +20,7 @@ import android.view.ViewTreeObserver
 import android.widget.ImageView
 import io.github.soclear.oneuix.common.SearchBarColor
 import io.github.soclear.oneuix.common.SearchBarConfig
+import io.github.soclear.oneuix.hook.launcher.SearchBarLayout
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.Collections
@@ -61,6 +62,11 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
     // Samsung's real-time blur accessors on View (hidden API); absent on other firmware.
     private val getBlur: Method? by lazy { semMethod("semGetBlurInfo", 0) }
     private val setBlur: Method? by lazy { semMethod("semSetBlurInfo", 1) }
+
+    /** Redraws the bars, which restyles them (the native rim colour changed). */
+    fun refresh() {
+        for (bar in tracked.keys.toList()) bar.postInvalidate()
+    }
 
     fun track(bar: View, kind: Kind) {
         if (tracked.put(bar, kind) == null) Bar(bar)
@@ -134,13 +140,21 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         val nativeBlur = wantBlur && ownBlur == null
 
         // 1. Background: [blur] + colour at alpha, clipped to the pill.
-        val bg = backgrounds[bar] ?: BarBackground(radius(bar)).also { backgrounds[bar] = it }
+        val bg = backgrounds[bar] ?: BarBackground(barRadius(bar, kind)).also { backgrounds[bar] = it }
         bg.update(if (nativeBlur) null else ownBlur?.bitmap, if (nativeBlur) Color.TRANSPARENT else color.argb)
-        // A see-through bar with nothing behind it but the wallpaper keeps a thin outline.
-        bg.outline(
-            if (!wantBlur && color.alpha < 0.05f) outlineWidth(bar) else 0,
-            outlineColor(color.rgb),
-        )
+        // Rim. Google with its rim on: One UI's own Finder rim (width and colour). Otherwise, a
+        // see-through bar with nothing behind it but the wallpaper keeps a thin outline, unless the
+        // Finder rim is off (One UI's rim is then not drawn either, see SearchBarLayout).
+        val nativeRim = SearchBarLayout.nativeRimColor
+        when {
+            kind == Kind.GOOGLE && config.googleRim ->
+                bg.outline(outlineWidth(bar), nativeRim ?: outlineColor(color.rgb))
+            kind == Kind.FINDER && !config.finderRim -> bg.outline(0, 0)
+            else -> bg.outline(
+                if (!wantBlur && color.alpha < 0.05f) outlineWidth(bar) else 0,
+                outlineColor(color.rgb),
+            )
+        }
         if (bar.background !== bg) bar.background = bg
 
         // 2. The launcher's layers: hidden, except its blur layer in the fallback, which then gets
@@ -253,6 +267,10 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         View::class.java.methods.firstOrNull { it.name == name && it.parameterCount == parameters }
 
     private fun radius(view: View) = dimension(view, "homescreen_search_bar_bg_radius") ?: (view.height / 2f)
+
+    /** A taller Google bar (content size) keeps its shape: its corner radius grows with it. */
+    private fun barRadius(view: View, kind: Kind) =
+        if (kind == Kind.GOOGLE) radius(view) * config.googleContentScale else radius(view)
 
     private fun outlineWidth(view: View) =
         max(1, dimension(view, "homescreen_search_bar_outline_width")?.roundToInt()

@@ -40,6 +40,11 @@ internal object HiddenSpacePanelHost {
     private class Host(val container: ViewGroup) {
         var panel: HiddenSpacePanel? = null
         var state = State.CLOSED
+            set(v) {
+                if (field == State.CLOSED && v != State.CLOSED) active++
+                else if (field != State.CLOSED && v == State.CLOSED) active--
+                field = v
+            }
         var offset = 0f
         var downX = 0f
         var downY = 0f
@@ -112,6 +117,8 @@ internal object HiddenSpacePanelHost {
         val dispatch = containerClass.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)
         module.hook(dispatch).intercept { chain -> onDispatch(chain) }
 
+        runCatching { hookDrawerExit(module, cl) }.onFailure { HiddenSpace.log("Drawer exit hook unavailable", it) }
+
         for (ctor in containerClass.declaredConstructors) {
             module.hook(ctor).intercept { chain ->
                 val r = chain.proceed()
@@ -119,6 +126,49 @@ internal object HiddenSpacePanelHost {
                 r
             }
         }
+    }
+
+    // ---- drawer exit --------------------------------------------------------------------
+
+    /** Hosts not in [State.CLOSED]; lets the state hooks return at once in the common case. */
+    @Volatile private var active = 0
+
+    /**
+     * Hidden Space is a page *within* the app drawer, never the page the drawer opens on. When the
+     * launcher leaves the drawer for the home screen (back, home gesture, app launch, any other
+     * path) the panel is reset while the drawer is no longer visible, so nothing jumps on screen.
+     *
+     * Verified targets, both on `AppscreenPot` (the drawer's screen, shared by the paged and the
+     * vertical drawer):
+     * - `onPlayEnded(HoneyState, long)`: end of an animated state transition.
+     * - `changeState(HoneyState, boolean animated, float, boolean, Function3)`: non-animated
+     *   transitions (animated ones are reset by onPlayEnded once they have finished).
+     * Home states are subclasses of `com.honeyspace.sdk.HomeScreen`.
+     */
+    private fun hookDrawerExit(module: XposedModule, cl: ClassLoader) {
+        val pot = cl.loadClass("com.honeyspace.ui.honeypots.appscreen.presentation.AppscreenPot")
+        val honeyState = cl.loadClass("com.honeyspace.sdk.HoneyState")
+        val home = cl.loadClass("com.honeyspace.sdk.HomeScreen")
+        val ended = pot.getDeclaredMethod("onPlayEnded", honeyState, Long::class.javaPrimitiveType)
+        module.hook(ended).intercept { chain ->
+            val r = chain.proceed()
+            if (active > 0 && home.isInstance(chain.args[0])) resetAll()
+            r
+        }
+        pot.declaredMethods.filter {
+            it.name == "changeState" && it.parameterTypes.size == 5 && it.parameterTypes[0] == honeyState &&
+                it.parameterTypes[1] == Boolean::class.javaPrimitiveType
+        }.forEach { m ->
+            module.hook(m).intercept { chain ->
+                val r = chain.proceed()
+                if (active > 0 && chain.args[1] == false && home.isInstance(chain.args[0])) resetAll()
+                r
+            }
+        }
+    }
+
+    private fun resetAll() {
+        for (h in hosts.values.toList()) if (h.state != State.CLOSED) reset(h)
     }
 
     // ---- lifecycle ----------------------------------------------------------------------
