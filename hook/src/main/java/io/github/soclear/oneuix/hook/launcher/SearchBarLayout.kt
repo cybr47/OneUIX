@@ -246,7 +246,10 @@ internal object SearchBarLayout {
 
     private fun hookBelowHotseat(module: XposedModule, cl: ClassLoader) {
         val adapters = cl.loadClass("com.honeyspace.ui.common.BindingAdapters")
-        val hotseat = cl.loadClass("com.honeyspace.ui.honeypots.hotseat.presentation.HotseatCellLayout")
+        // The binding of hotseat_pot_view places the HotseatContainer (rc.b in One UI Home 17), not
+        // the cell layout inside it.
+        val hotseat = cl.loadClass("com.honeyspace.ui.honeypots.hotseat.presentation.HotseatContainer")
+        val cellLayout = cl.loadClass("com.honeyspace.ui.honeypots.hotseat.presentation.HotseatCellLayout")
         val container = cl.loadClass("$QSB.QSBContainer")
         val qsbLayoutStyle = cl.loadClass("$QSB.QSBLayoutStyle")
         val layoutStyle = cl.loadClass("$QSB.LayoutStyle")
@@ -286,6 +289,8 @@ internal object SearchBarLayout {
         }
         qsbLayoutStyle.declaredMethods.filter { it.name == "update" && it.parameterCount == 4 }.forEach { m ->
             module.hook(m).intercept { chain -> chain.proceed().also { onMain(::reapply) } }
+            // createLayoutStyle and createPositionInfo are private: keep them from being inlined here.
+            module.deoptimize(m)
         }
 
         // 2. The blur capture area follows the bar's new place.
@@ -329,13 +334,18 @@ internal object SearchBarLayout {
             }
         }
 
+        // The bindings that call the adapters run rarely (layout changes): run them uninlined, so
+        // the adapter hooks see every call. Each is checked to be the expected binding first.
+        deoptimizeBinding(module, cl, "rc.b", hotseat)
+        deoptimizeBinding(module, cl, "com.honeyspace.ui.common.databinding.QsbContainerBindingImpl", container)
+
         // 4. Folder icon blur in the hotseat is positioned from the hotseat's top edge.
-        hotseat.declaredMethods.firstOrNull {
+        cellLayout.declaredMethods.firstOrNull {
             it.name == "getCellLayoutPosition" && it.parameterCount == 0 && it.returnType == Point::class.java
         }?.let { m ->
             module.hook(m).intercept { chain ->
                 val point = chain.proceed() as? Point ?: return@intercept null
-                val view = chain.thisObject as? View ?: return@intercept point
+                val view = (chain.thisObject as? View)?.parent as? View ?: return@intercept point
                 val raw = hotseats[view] ?: return@intercept point
                 val s = shift(view, raw)
                 if (s > 0 && point.y == raw.top) Point(point.x, point.y - s) else point
@@ -386,6 +396,15 @@ internal object SearchBarLayout {
         if (top != null) lp.topMargin = top
         lp.bottomMargin = bottom
         view.layoutParams = lp
+    }
+
+    private fun deoptimizeBinding(module: XposedModule, cl: ClassLoader, name: String, root: Class<*>) {
+        runCatching {
+            val binding = cl.loadClass(name)
+            val fields = generateSequence<Class<*>>(binding) { it.superclass }.flatMap { it.declaredFields.asSequence() }
+            if (fields.none { it.type == root }) return
+            binding.declaredMethods.filter { it.name == "executeBindings" && it.parameterCount == 0 }.forEach(module::deoptimize)
+        }
     }
 
     private fun log(module: XposedModule, t: Throwable) = with(module) { xlog("SearchBarLayout", t) }
