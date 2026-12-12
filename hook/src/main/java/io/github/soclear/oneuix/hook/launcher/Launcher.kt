@@ -507,15 +507,22 @@ object Launcher {
             xlog(t)
         }
         // The bar is also searched for in the launcher's view tree each time the launcher resumes:
-        // this finds it even when no hook on it fires.
+        // this finds it even when no hook on it fires. A search still queued from an earlier resume
+        // is replaced, and a search is skipped while both bars are already styled in that window.
         try {
             val activity = param.classLoader.loadClass("com.sec.android.app.launcher.Launcher")
+            val queued = java.util.WeakHashMap<View, List<Runnable>>()
             xposedModule.hook(activity.getDeclaredMethod("onResume")).intercept { chain ->
                 val result = chain.proceed()
                 val root = (chain.thisObject as? android.app.Activity)?.window?.decorView
                 if (root != null) {
-                    listOf(300L, 2000L, 5000L, 10000L).forEach { delay ->
-                        root.postDelayed({ runCatching { style.discover(root) } }, delay)
+                    queued.remove(root)?.forEach(root::removeCallbacks)
+                    val ref = WeakReference(root)
+                    queued[root] = listOf(300L, 2000L, 5000L, 10000L).map { delay ->
+                        Runnable {
+                            val view = ref.get() ?: return@Runnable
+                            if (!style.hasBothBars(view)) runCatching { style.discover(view) }
+                        }.also { root.postDelayed(it, delay) }
                     }
                 }
                 result

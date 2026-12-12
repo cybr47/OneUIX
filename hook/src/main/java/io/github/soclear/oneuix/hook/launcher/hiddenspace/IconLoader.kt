@@ -140,7 +140,7 @@ internal object IconLoader {
                 if (badges != null && ck != null) {
                     runCatching { (badgeGet!!.invoke(badges, ck) as? Int)?.let { if (it > 0) badgeCounts[key] = it } }
                 }
-                out += Entry(key, label, icon!!)
+                out += Entry(key, label, icon)
             }
             val sorted = out.sortedWith(compareBy(java.text.Collator.getInstance()) { it.label.toString() })
             HiddenSpaceStore.main.post { onLoaded(sorted, badgeCounts) }

@@ -54,6 +54,16 @@ internal object WallpaperBlur {
     private val results = java.util.WeakHashMap<View, Result>()
     private val pending = java.util.WeakHashMap<View, Key>()
     private val requestedAt = java.util.WeakHashMap<View, Long>()
+    private val settles = java.util.WeakHashMap<View, Settle>()
+    private val averages = java.util.WeakHashMap<View, Average>()
+
+    /** Redraws a bar once it has stopped moving; one per bar, re-armed by each request. */
+    private class Settle(bar: View) : Runnable {
+        private val bar = java.lang.ref.WeakReference(bar)
+        override fun run() { bar.get()?.invalidate() }
+    }
+
+    private class Average(val rect: Rect, val generation: Int, val rgb: Int?)
 
     /** False once it is known that no wallpaper bitmap can be read (live wallpaper, no access). */
     val available: Boolean get() = !unavailable
@@ -61,7 +71,8 @@ internal object WallpaperBlur {
     /**
      * The blurred wallpaper behind [bar] (main thread). Returns the latest finished result, which may
      * be for a slightly different position while a new one is computed; [onUpdate] runs when a
-     * newer one is ready.
+     * newer one is ready. While the bar moves, it is redrawn once [SETTLE_MS] after the last request,
+     * which computes the result for where it stopped.
      */
     fun blurred(bar: View, radiusPx: Float, onUpdate: () -> Unit): Result? {
         ensureRegistered(bar.context)
@@ -78,7 +89,11 @@ internal object WallpaperBlur {
         val last = requestedAt[bar] ?: 0L
         requestedAt[bar] = now
         if (current != null && now - last < SETTLE_MS) {
-            main.postDelayed({ onUpdate() }, SETTLE_MS)
+            // One pending redraw per bar, moved to SETTLE_MS after this request (a moving bar asks
+            // every frame; a redraw queued per frame kept the window drawing after it stopped).
+            val settle = settles.getOrPut(bar) { Settle(bar) }
+            main.removeCallbacks(settle)
+            main.postDelayed(settle, SETTLE_MS)
             return current
         }
         pending[bar] = key
@@ -99,8 +114,12 @@ internal object WallpaperBlur {
     fun averageBehind(bar: View): Int? {
         val src = source ?: return null
         val r = screenRect(bar) ?: return null
-        val crop = scaled(r, src) ?: return null
-        return average(src, crop)
+        // The same place on the same wallpaper has the same average: kept until either changes.
+        val gen = generation
+        averages[bar]?.let { if (it.generation == gen && it.rect == r) return it.rgb }
+        val rgb = scaled(r, src)?.let { average(src, it) }
+        averages[bar] = Average(r, gen, rgb)
+        return rgb
     }
 
     private fun screenRect(bar: View): Rect? {
@@ -148,6 +167,7 @@ internal object WallpaperBlur {
         unavailable = false
         results.clear()
         pending.clear()
+        averages.clear()
     }
 
     private fun load(context: Context, onUpdate: () -> Unit) {

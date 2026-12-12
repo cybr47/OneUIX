@@ -56,6 +56,11 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
     private val overlays = WeakHashMap<View, GradientDrawable>()
     private val hiddenByUs = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
 
+    // Main thread only (pre-draw).
+    private val dimenIds = HashMap<String, Int>()
+    private val barLocation = IntArray(2)
+    private val location = IntArray(2)
+
     private val darkIcons = PorterDuffColorFilter(Color.BLACK, PorterDuff.Mode.SRC_IN)
     private val lightIcons = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
 
@@ -89,6 +94,18 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         walk(root)
     }
 
+    /** True when a Google and a Finder bar of [root]'s window are tracked and attached. */
+    fun hasBothBars(root: View): Boolean {
+        var google = false
+        var finder = false
+        for ((bar, kind) in tracked) {
+            if (!bar.isAttachedToWindow || bar.rootView !== root) continue
+            if (kind == Kind.GOOGLE) google = true else finder = true
+            if (google && finder) return true
+        }
+        return false
+    }
+
     /** The Google widget container, when it is not inside a WidgetSearchBar that is styled already. */
     fun trackStandalone(container: View) {
         var parent = container.parent
@@ -119,6 +136,9 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
 
         override fun onPreDraw(): Boolean {
             val bar = view.get() ?: return true
+            // Pre-draw runs for every frame of the window. A bar that is not shown is not drawn:
+            // it is styled on the first frame that shows it again, before that frame is drawn.
+            if (!bar.isShown) return true
             val kind = tracked[bar] ?: return true
             if (bar.width > 0 && bar.height > 0) runCatching { restyle(bar, kind) }
             return true
@@ -209,9 +229,9 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
 
     private fun tintIcons(bar: View, dark: Boolean?) {
         val host = findByName(bar, "QSBAppWidgetHostView", 0) ?: return
-        val barLocation = IntArray(2)
+        val barLocation = barLocation
         bar.getLocationInWindow(barLocation)
-        val location = IntArray(2)
+        val location = location
         val filter = when (dark) {
             true -> darkIcons
             false -> lightIcons
@@ -281,7 +301,9 @@ internal class HomeSearchBarStyle(config: SearchBarConfig) {
         if (SearchBarColor.prefersDarkForeground(rgb)) Color.argb(120, 0, 0, 0) else Color.argb(120, 255, 255, 255)
 
     private fun dimension(view: View, name: String): Float? {
-        val id = view.resources.getIdentifier(name, "dimen", view.context.packageName)
+        // Resource ids do not change while the process runs; looking one up by name is slow and
+        // this runs before frames are drawn.
+        val id = dimenIds.getOrPut(name) { view.resources.getIdentifier(name, "dimen", view.context.packageName) }
         return if (id == 0) null else runCatching { view.resources.getDimension(id) }.getOrNull()
     }
 
