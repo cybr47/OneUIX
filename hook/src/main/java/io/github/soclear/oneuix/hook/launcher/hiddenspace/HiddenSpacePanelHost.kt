@@ -52,6 +52,10 @@ internal object HiddenSpacePanelHost {
         var anchorX = 0f
         var anchorOffset = 0f
         var tracking = false
+        /** The drag started from the closed drawer: it meets [resisted] resistance. */
+        var opening = false
+        /** Finger travel since the opening drag was claimed. */
+        var pull = 0f
         var velocity: VelocityTracker? = null
         var animator: ValueAnimator? = null
         var backCallback: OnBackInvokedCallback? = null
@@ -297,6 +301,7 @@ internal object HiddenSpacePanelHost {
                     // Catch the panel mid-flight and follow the finger from there.
                     host.animator?.cancel()
                     host.state = State.DRAGGING
+                    host.opening = false
                     host.anchorX = ev.x
                     host.anchorOffset = host.offset
                     host.velocity?.recycle(); host.velocity = VelocityTracker.obtain().apply { addMovement(ev) }
@@ -367,11 +372,14 @@ internal object HiddenSpacePanelHost {
                     abs(dy) > slop && abs(dy) >= abs(dx) -> host.tracking = false
                     dx < -slop -> host.tracking = false
                     ev.eventTime - host.downTime > ViewConfiguration.getLongPressTimeout() && abs(dx) < slop -> host.tracking = false
-                    dx > slop && dx > 2 * abs(dy) -> {
+                    // Entering Hidden Space takes a longer pull than paging: until then the drawer
+                    // keeps the touch (on the first page it pulls against its own edge).
+                    dx > slop * OPEN_SLOP_FACTOR && dx > 2 * abs(dy) -> {
                         host.tracking = false
                         if (pageAllows(host)) {
                             claim(host, ev, chain)
                             beginDrag(host, panel, ev, fromOffset = 0f)
+                            host.opening = true
                             return true
                         }
                     }
@@ -393,6 +401,8 @@ internal object HiddenSpacePanelHost {
     private fun beginDrag(host: Host, panel: HiddenSpacePanel, ev: MotionEvent, fromOffset: Float) {
         host.animator?.cancel()
         host.state = State.DRAGGING
+        host.opening = false
+        host.pull = 0f
         host.anchorX = ev.x
         host.anchorOffset = fromOffset
         if (panel.visibility != View.VISIBLE) {
@@ -408,7 +418,12 @@ internal object HiddenSpacePanelHost {
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 val w = c.width.toFloat()
-                setOffset(host, (host.anchorOffset + (ev.x - host.anchorX) * dir(c)).coerceIn(0f, w))
+                val travel = (ev.x - host.anchorX) * dir(c)
+                val value = if (host.opening) {
+                    host.pull = travel
+                    resisted(travel, resistancePx(c))
+                } else host.anchorOffset + travel
+                setOffset(host, value.coerceIn(0f, w))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val vt = host.velocity
@@ -417,16 +432,37 @@ internal object HiddenSpacePanelHost {
                 vt?.recycle(); host.velocity = null
                 val w = c.width.toFloat()
                 val minFling = ViewConfiguration.get(c.context).scaledMinimumFlingVelocity * 4
+                // Opening: a fling counts only once the pull has passed the resistance, so a short
+                // fast flick does not open Hidden Space.
+                val flingOpens = !host.opening || host.pull >= resistancePx(c)
                 val open = when {
                     ev.actionMasked == MotionEvent.ACTION_CANCEL -> host.offset > w / 2
-                    v > minFling -> true
+                    v > minFling -> flingOpens || host.offset > w / 2
                     v < -minFling -> false
                     else -> host.offset > w / 2
                 }
+                host.opening = false
                 settle(host, if (open) w else 0f, abs(v))
             }
         }
     }
+
+    /**
+     * Opening drag: over the first [r] pixels of finger travel the panel moves at 40 % of the
+     * finger's speed, rising smoothly to 100 % (no jump in speed), then follows it 1:1.
+     */
+    private fun resisted(travel: Float, r: Float): Float = when {
+        travel <= 0f -> 0f
+        travel < r -> OPEN_START_RATE * travel + (1f - OPEN_START_RATE) * travel * travel / (2f * r)
+        else -> (1f + OPEN_START_RATE) / 2f * r + (travel - r)
+    }
+
+    private fun resistancePx(c: View) = OPEN_RESISTANCE_DP * c.resources.displayMetrics.density
+
+    /** Claiming an opening drag takes this many touch slops (paging takes one). */
+    private const val OPEN_SLOP_FACTOR = 2.5f
+    private const val OPEN_RESISTANCE_DP = 96f
+    private const val OPEN_START_RATE = 0.4f
 
     private fun setOffset(host: Host, value: Float) {
         val c = host.container
