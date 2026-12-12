@@ -142,6 +142,8 @@ data class Preference(
             val hideQsBarSmartViewAndModes: Boolean = false,
             val alwaysExpandQsTileChunk: Boolean = false,
             val alwaysShowTimeDateOnQs: Boolean = false,
+            val openCalendarWhenTappingDate: Boolean = false,
+            val openClockWhenTappingTime: Boolean = false,
             val disableHighBrightnessDialog: Boolean = false,
             val addBrightnessProgressToQsBar: Boolean = false,
             val addVolumeProgressToQsBar: Boolean = false,
@@ -175,6 +177,7 @@ data class Preference(
             val hideLockscreenEmergencyButton: Boolean = false,
             val disableScreenshotCaptureSound: Boolean = false,
             val allowLowBatteryFlashlight: Boolean = false,
+            val deferFaceUnlockUntilSwipe: Boolean = false,
             val customPowerMenu: Boolean = false,
             val powerMenuActions: List<PowerMenuAction> = PowerMenuAction.defaultPreferences()
         )

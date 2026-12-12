@@ -340,6 +340,10 @@ class Main : XposedModule() {
                     SystemUIOther.hideLockscreenEmergencyButton()
                 }
 
+                if (preference.systemUI.other.deferFaceUnlockUntilSwipe) {
+                    SystemUIOther.deferFaceUnlockUntilSwipe()
+                }
+
                 if (preference.systemUI.statusBar.hideBatteryPercentageSign) {
                     StatusBar.hideBatteryPercentageSign()
                 }
@@ -512,6 +516,13 @@ class Main : XposedModule() {
 
                 if (preference.systemUI.qs.showTraditionalChineseDateOnQS) {
                     QS.showTraditionalChineseDateOnQS()
+                }
+
+                run {
+                    QS.openCalendarAndClockWhenTappingDateAndTime(
+                        openCalendar = preference.systemUI.qs.openCalendarWhenTappingDate,
+                        openClock = preference.systemUI.qs.openClockWhenTappingTime,
+                    )
                 }
 
                 if (preference.systemUI.aod.wallpaperOnly) {
