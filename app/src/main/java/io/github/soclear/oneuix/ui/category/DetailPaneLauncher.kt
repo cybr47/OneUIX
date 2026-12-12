@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import io.github.soclear.oneuix.R
+import io.github.soclear.oneuix.common.HiddenSpaceConfig
 import io.github.soclear.oneuix.common.Preference
 import io.github.soclear.oneuix.ui.SettingViewModel
 import io.github.soclear.oneuix.ui.component.SwitchItem
@@ -31,7 +32,9 @@ import kotlin.math.roundToInt
 fun DetailPaneLauncher(
     uiState: Preference.Other,
     onEvent: (LauncherEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHiddenSpaceChange: ((HiddenSpaceConfig) -> HiddenSpaceConfig) -> Unit = {},
+    onManageHiddenApps: () -> Unit = {},
 ) {
     PackagePane(modifier) {
         Spacer(modifier = Modifier.height(30.dp))
@@ -152,6 +155,11 @@ fun DetailPaneLauncher(
                 )
             }
         }
+        HiddenSpaceSection(
+            config = uiState.hiddenSpace,
+            onChange = onHiddenSpaceChange,
+            onManage = onManageHiddenApps,
+        )
     }
 }
 

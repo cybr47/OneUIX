@@ -282,4 +282,18 @@
     <string name="enableRealtimeBlur_summary">Try real-time blur in the notification and Quick Settings panels. Requires ROM graphics support and may increase power use or cause rendering issues. Restart the device after changing this option.</string>
     <string name="fixMyFilesNetworkStorage_title">Fix My Files network storage redirect</string>
     <string name="fixMyFilesNetworkStorage_summary">For the international My Files on a China ROM: stop Network storage from jumping to the Galaxy Store update page. Keeps the cached latest version equal to the installed version</string>
+    <string name="hiddenSpace_section">Hidden Space</string>
+    <string name="hiddenSpace_enable_title">Enable Hidden Space</string>
+    <string name="hiddenSpace_enable_summary">Swipe right in the app drawer to open a space for apps you rarely use. Apps stay installed and keep their Home screen shortcuts</string>
+    <string name="hiddenSpace_manage_title">Manage hidden apps</string>
+    <plurals name="hiddenSpace_count">
+        <item quantity="one">%d app in Hidden Space</item>
+        <item quantity="other">%d apps in Hidden Space</item>
+    </plurals>
+    <string name="hideAppDrawerScrollbar_title">Hide app drawer scrollbar</string>
+    <string name="hideAppDrawerScrollbar_summary">Hide the scroller and A-Z index on the right side of the vertical app drawer, including its touch area</string>
+    <string name="hiddenSpace_restoreAll_title">Restore all hidden apps</string>
+    <string name="hiddenSpace_restoreAll_summary">Move every app in Hidden Space back to the app drawer</string>
+    <string name="hiddenSpace_restoreAll_confirm">All apps in Hidden Space will return to the app drawer.</string>
+    <string name="hiddenSpace_workProfile">Work profile · %1$s</string>
 </resources>

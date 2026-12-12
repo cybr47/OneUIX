@@ -37,6 +37,7 @@ import io.github.soclear.oneuix.ui.category.DetailPaneMessaging
 import io.github.soclear.oneuix.ui.category.DetailPaneNFC
 import io.github.soclear.oneuix.ui.category.ExtraPaneNetworkSpeed
 import io.github.soclear.oneuix.ui.category.ExtraPaneNfcCards
+import io.github.soclear.oneuix.ui.category.HiddenAppsPicker
 import io.github.soclear.oneuix.ui.category.DetailPaneNotes
 import io.github.soclear.oneuix.ui.category.DetailPaneOther
 import io.github.soclear.oneuix.ui.category.DetailPanePhotoRetouching
@@ -229,7 +230,11 @@ fun SettingScreen(viewModel: SettingViewModel, modifier: Modifier = Modifier) {
 
                         Category.Launcher -> DetailPaneLauncher(
                             uiState = preference.other,
-                            onEvent = viewModel::onLauncherEvent
+                            onEvent = viewModel::onLauncherEvent,
+                            onHiddenSpaceChange = viewModel::updateHiddenSpace,
+                            onManageHiddenApps = {
+                                navigateToExtra(SettingDestination.Extra.HiddenSpaceApps)
+                            }
                         )
 
                         Category.Messaging -> DetailPaneMessaging(
@@ -337,6 +342,12 @@ fun SettingScreen(viewModel: SettingViewModel, modifier: Modifier = Modifier) {
                     SettingDestination.Extra.HideScreenshotDetectionApps -> AppPicker(
                         selectedPackages = preference.other.hideScreenshotDetectionPackages,
                         onSelectionChange = { viewModel.onOtherEvent(OtherEvent.HideScreenshotDetectionPackages(it)) },
+                        onBack = onBack
+                    )
+
+                    SettingDestination.Extra.HiddenSpaceApps -> HiddenAppsPicker(
+                        selected = preference.other.hiddenSpace.hiddenApps,
+                        onSelectionChange = { apps -> viewModel.updateHiddenSpace { it.copy(hiddenApps = apps) } },
                         onBack = onBack
                     )
 

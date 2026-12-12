@@ -4,4 +4,10 @@
     <string name="restartRecovery">리커버리 모드로 부팅</string>
     <string name="restartDownload">다운로드 모드로 부팅</string>
     <string name="softReboot">소프트 재부팅</string>
+    <string name="hiddenSpace_title">숨겨진 공간</string>
+    <string name="hiddenSpace_hideApp">앱 숨기기</string>
+    <string name="hiddenSpace_unhideApp">앱 숨기기 해제</string>
+    <string name="hiddenSpace_appInfo">앱 정보</string>
+    <string name="hiddenSpace_empty">숨긴 앱 없음</string>
+    <string name="hiddenSpace_emptyHint">앱 화면에서 오른쪽으로 밀어 숨겨진 공간을 여세요. 앱을 길게 누른 뒤 앱 숨기기를 선택하면 여기로 이동합니다.</string>
 </resources>

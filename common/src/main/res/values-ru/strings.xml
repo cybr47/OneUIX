@@ -4,4 +4,10 @@
     <string name="restartRecovery">Перезагрузка в Recovery</string>
     <string name="restartDownload">Перезагрузка в режим Download</string>
     <string name="softReboot">Мягкая перезагрузка</string>
+    <string name="hiddenSpace_title">Скрытое пространство</string>
+    <string name="hiddenSpace_hideApp">Скрыть приложение</string>
+    <string name="hiddenSpace_unhideApp">Показать приложение</string>
+    <string name="hiddenSpace_appInfo">Сведения о приложении</string>
+    <string name="hiddenSpace_empty">Нет скрытых приложений</string>
+    <string name="hiddenSpace_emptyHint">Проведите вправо в меню приложений, чтобы открыть скрытое пространство. Выберите «Скрыть приложение» в меню долгого нажатия, чтобы переместить его сюда.</string>
 </resources>
