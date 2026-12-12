@@ -58,19 +58,25 @@ object Launcher {
                 val icon = layout.getChildAt(0)
                 val style = icon.reflect.call("getItemStyle") ?: return@intercept result
                 val position = style.reflect.call("getPosition") as Point
-                val balloon = layout.parent as View
-                val dock = balloon.parent as View
-                val bottom = balloon.top + layout.top + icon.top + position.y +
-                    (style.reflect.call("getItemSize") as Int)
+                val container = layout.parent as? View ?: return@intercept result
+                val dock = container.parent as? View ?: return@intercept result
+                val params = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return@intercept result
+                // The icons' bottom edge inside the hotseat container: independent of where the
+                // container sits, so the result never depends on what this hook set before.
+                val inner = layout.top + icon.top + position.y + (style.reflect.call("getItemSize") as Int)
                 val padding = (paddingDp * layout.resources.displayMetrics.density).roundToInt()
-                // Move the real dock bounds, not just padding or the drawn icons.
-                val params = dock.layoutParams as ViewGroup.MarginLayoutParams
-                val top = dock.rootView.height - padding - bottom
-                if (params.topMargin != top) {
-                    params.topMargin = top
-                    dock.layoutParams = params
+                // Where the container's top is now and where it has to be, in its parent (which
+                // reaches the window bottom: the launcher's own hotseat margins are measured from
+                // it). Layout positions only, so an animation running at the time does not count.
+                val delta = dock.height - padding - inner - container.top
+                // Move the real container bounds, both margins by the same amount: its height (and
+                // with it the icons' place inside it) stays as the launcher laid it out. Once in
+                // place delta is 0 and nothing is written.
+                if (delta != 0) {
+                    params.topMargin += delta
+                    params.bottomMargin -= delta
+                    container.layoutParams = params
                 }
-                dock.setPadding(dock.paddingLeft, dock.paddingTop, dock.paddingRight, 0)
             }
             result
         }
