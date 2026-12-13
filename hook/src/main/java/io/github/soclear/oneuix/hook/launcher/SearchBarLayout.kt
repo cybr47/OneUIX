@@ -45,7 +45,6 @@ import kotlin.math.roundToInt
  */
 internal object SearchBarLayout {
     private const val QSB = "com.honeyspace.ui.common.qsb"
-    private const val UNSET = Int.MIN_VALUE
 
     /** The outline colour One UI uses for its search bars (alpha included), once known. */
     @Volatile
@@ -234,10 +233,9 @@ internal object SearchBarLayout {
 
     // ---- Below the Favourite apps ---------------------------------------------------------------
 
-    private class Raw(var top: Int = UNSET, var bottom: Int = UNSET)
-
-    // Main thread only (data binding and the launcher's layout style run there).
-    private val hotseats = WeakHashMap<View, Raw>()
+    // The hotseat's margins are owned by HotseatPlacement (shared with the dock padding); this
+    // feature gives it the shift. Main thread only (data binding and layout style run there).
+    private val hotseats get() = HotseatPlacement.hotseats
     private val bars = WeakHashMap<View, Int>()
 
     /** The search bar container's height plus its gap to the hotseat; 0 while there is no bar row. */
@@ -248,8 +246,6 @@ internal object SearchBarLayout {
         val adapters = cl.loadClass("com.honeyspace.ui.common.BindingAdapters")
         // The binding of hotseat_pot_view places the HotseatContainer (rc.b in One UI Home 17), not
         // the cell layout inside it.
-        val hotseat = cl.loadClass("com.honeyspace.ui.honeypots.hotseat.presentation.HotseatContainer")
-        val cellLayout = cl.loadClass("com.honeyspace.ui.honeypots.hotseat.presentation.HotseatCellLayout")
         val container = cl.loadClass("$QSB.QSBContainer")
         val qsbLayoutStyle = cl.loadClass("$QSB.QSBLayoutStyle")
         val layoutStyle = cl.loadClass("$QSB.LayoutStyle")
@@ -303,54 +299,20 @@ internal object SearchBarLayout {
             if (span > 0 && bottom != null && point.x == 0 && point.y > 0) Point(0, bottom - gap) else point
         }
 
-        // 3. The views, as the data binding places them.
-        val top = adapters.getDeclaredMethod("setLayoutMarginTop", View::class.java, int)
-        module.hook(top).intercept { chain ->
-            val view = chain.args[0]
-            if (!hotseat.isInstance(view)) return@intercept chain.proceed()
-            val raw = hotseats.getOrPut(view as View) { Raw() }
-            raw.top = chain.args[1] as Int
-            chain.proceed(arrayOf(view, raw.top - shift(view, raw)))
-        }
+        // 3. The views, as the data binding places them. The hotseat (its margins, its binding and
+        // the folder blur position) is placed by HotseatPlacement with this feature's shift.
+        HotseatPlacement.shift = ::shift
+        HotseatPlacement.onPlaced = ::reapplyBars
+        HotseatPlacement.install(module, cl)
         val bottom = adapters.getDeclaredMethod("setLayoutMarginBottom", View::class.java, int)
         module.hook(bottom).intercept { chain ->
             val view = chain.args[0]
-            when {
-                hotseat.isInstance(view) -> {
-                    val raw = hotseats.getOrPut(view as View) { Raw() }
-                    raw.bottom = chain.args[1] as Int
-                    val result = chain.proceed(arrayOf(view, raw.bottom + shift(view, raw)))
-                    // The binding sets the top margin first, before this edge was known; the bar
-                    // may also have been placed before it.
-                    reapply()
-                    result
-                }
-                container.isInstance(view) -> {
-                    val raw = chain.args[1] as Int
-                    bars[view as View] = raw
-                    chain.proceed(arrayOf(view, barBottom(raw)))
-                }
-                else -> chain.proceed()
-            }
+            if (!container.isInstance(view)) return@intercept chain.proceed()
+            val raw = chain.args[1] as Int
+            bars[view as View] = raw
+            chain.proceed(arrayOf(view, barBottom(raw)))
         }
-
-        // The bindings that call the adapters run rarely (layout changes): run them uninlined, so
-        // the adapter hooks see every call. Each is checked to be the expected binding first.
-        deoptimizeBinding(module, cl, "rc.b", hotseat)
         deoptimizeBinding(module, cl, "com.honeyspace.ui.common.databinding.QsbContainerBindingImpl", container)
-
-        // 4. Folder icon blur in the hotseat is positioned from the hotseat's top edge.
-        cellLayout.declaredMethods.firstOrNull {
-            it.name == "getCellLayoutPosition" && it.parameterCount == 0 && it.returnType == Point::class.java
-        }?.let { m ->
-            module.hook(m).intercept { chain ->
-                val point = chain.proceed() as? Point ?: return@intercept null
-                val view = (chain.thisObject as? View)?.parent as? View ?: return@intercept point
-                val raw = hotseats[view] ?: return@intercept point
-                val s = shift(view, raw)
-                if (s > 0 && point.y == raw.top) Point(point.x, point.y - s) else point
-            }
-        }
     }
 
     /**
@@ -360,9 +322,9 @@ internal object SearchBarLayout {
      * The bar row then ends where the hotseat's content ended ([hotseatBottom]), so the two keep
      * their total height, their gap, and the hotseat's clearance above the navigation area.
      */
-    private fun shift(view: View, raw: Raw): Int {
+    private fun shift(view: View, raw: HotseatPlacement.Raw): Int {
         val s = span
-        if (s <= 0 || raw.top == UNSET || raw.top <= s || raw.bottom < 0) return 0
+        if (s <= 0 || raw.top == HotseatPlacement.UNSET || raw.top <= s || raw.bottom < 0) return 0
         return s + view.paddingTop
     }
 
@@ -377,25 +339,12 @@ internal object SearchBarLayout {
     }
 
     private fun reapply() {
-        for ((view, raw) in hotseats.entries.toList()) {
-            if (raw.top == UNSET || raw.bottom == UNSET) continue
-            val s = shift(view, raw)
-            setMargins(view, raw.top - s, raw.bottom + s)
-        }
+        HotseatPlacement.reapplyAll()
         reapplyBars()
     }
 
     private fun reapplyBars() {
-        for ((view, raw) in bars.entries.toList()) setMargins(view, null, barBottom(raw))
-    }
-
-    /** Writes only what differs, so a layout pass is requested only for a real change. */
-    private fun setMargins(view: View, top: Int?, bottom: Int) {
-        val lp = view.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        if ((top == null || lp.topMargin == top) && lp.bottomMargin == bottom) return
-        if (top != null) lp.topMargin = top
-        lp.bottomMargin = bottom
-        view.layoutParams = lp
+        for ((view, raw) in bars.entries.toList()) HotseatPlacement.setMargins(view, null, barBottom(raw))
     }
 
     private fun deoptimizeBinding(module: XposedModule, cl: ClassLoader, name: String, root: Class<*>) {

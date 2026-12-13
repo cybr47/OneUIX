@@ -49,35 +49,34 @@ object Launcher {
         val clazz = classLoader.loadClass(
             "com.honeyspace.ui.honeypots.hotseat.presentation.HotseatCellLayout"
         )
+        // The container's margins have one owner, shared with the search bar placement: the
+        // binding and the search bar then write the same values this hook asks for, instead of
+        // undoing each other (which made the dock flicker after a rotation or icon size change).
+        HotseatPlacement.install(xposedModule, classLoader)
         xposedModule.hook(clazz.declaredMethods.single { it.name == "onLayout" }).intercept { chain ->
             val result = chain.proceed()
             val layout = chain.thisObject as ViewGroup
-            if (layout.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
-                layout.resources.configuration.smallestScreenWidthDp < 600 && layout.isNotEmpty()
-            ) {
-                val icon = layout.getChildAt(0)
-                val style = icon.reflect.call("getItemStyle") ?: return@intercept result
-                val position = style.reflect.call("getPosition") as Point
-                val container = layout.parent as? View ?: return@intercept result
-                val dock = container.parent as? View ?: return@intercept result
-                val params = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return@intercept result
-                // The icons' bottom edge inside the hotseat container: independent of where the
-                // container sits, so the result never depends on what this hook set before.
-                val inner = layout.top + icon.top + position.y + (style.reflect.call("getItemSize") as Int)
-                val padding = (paddingDp * layout.resources.displayMetrics.density).roundToInt()
-                // Where the container's top is now and where it has to be, in its parent (which
-                // reaches the window bottom: the launcher's own hotseat margins are measured from
-                // it). Layout positions only, so an animation running at the time does not count.
-                val delta = dock.height - padding - inner - container.top
-                // Move the real container bounds, both margins by the same amount: its height (and
-                // with it the icons' place inside it) stays as the launcher laid it out. Once in
-                // place delta is 0 and nothing is written.
-                if (delta != 0) {
-                    params.topMargin += delta
-                    params.bottomMargin -= delta
-                    container.layoutParams = params
-                }
+            val container = layout.parent as? View ?: return@intercept result
+            if (!HotseatPlacement.dockApplies(layout) || !layout.isNotEmpty()) {
+                HotseatPlacement.clearDock(container)
+                return@intercept result
             }
+            val icon = layout.getChildAt(0)
+            val style = icon.reflect.call("getItemStyle") ?: return@intercept result
+            val position = style.reflect.call("getPosition") as Point
+            val dock = container.parent as? View ?: return@intercept result
+            val params = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return@intercept result
+            // The icons' bottom edge inside the hotseat container: independent of where the
+            // container sits, so the result never depends on what was set before.
+            val inner = layout.top + icon.top + position.y + (style.reflect.call("getItemSize") as Int)
+            val padding = (paddingDp * layout.resources.displayMetrics.density).roundToInt()
+            // How far the container's top (as just laid out from its current margins) is from
+            // where it has to be, in its parent (which reaches the window bottom). Layout
+            // positions only, so an animation running at the time does not count.
+            val delta = dock.height - padding - inner - container.top
+            // An absolute top margin, kept by the shared placement: every later write (binding,
+            // search bar) reproduces it, so once in place nothing changes and nothing is written.
+            HotseatPlacement.setDockTop(container, params.topMargin + delta)
             result
         }
     }
