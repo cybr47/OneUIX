@@ -267,4 +267,31 @@
     <string name="enableRealtimeBlur_summary">尝试为通知栏和快捷面板开启实时模糊。需要 ROM 底层图形支持，可能增加功耗或出现显示异常。修改后请重启设备。</string>
     <string name="fixMyFilesNetworkStorage_title">修复我的文件网络存储跳转</string>
     <string name="fixMyFilesNetworkStorage_summary">适用于国行系统上使用国际版“我的文件”：点击网络存储时不再跳转到应用商店更新页面。让缓存的最新版本与已安装版本保持一致</string>
+    <string name="hiddenSpace_section">隐藏空间</string>
+    <string name="hiddenSpace_enable_title">启用隐藏空间</string>
+    <string name="hiddenSpace_enable_summary">在应用抽屉中向右滑动，即可打开存放不常用应用的空间。应用仍保持安装，主屏幕快捷方式也会保留</string>
+    <string name="hiddenSpace_manage_title">管理隐藏的应用</string>
+    <plurals name="hiddenSpace_count">
+        <item quantity="one">隐藏空间中有 %d 个应用</item>
+        <item quantity="other">隐藏空间中有 %d 个应用</item>
+    </plurals>
+    <string name="hideAppDrawerScrollbar_title">隐藏应用抽屉滚动条</string>
+    <string name="hideAppDrawerScrollbar_summary">隐藏竖向应用抽屉右侧的滚动条和 A-Z 索引，包括其触摸区域</string>
+    <string name="hiddenSpace_restoreAll_title">恢复所有隐藏项</string>
+    <string name="hiddenSpace_restoreAll_summary">将隐藏空间中的所有应用和文件夹移回应用抽屉</string>
+    <string name="hiddenSpace_restoreAll_confirm">隐藏空间中的所有应用和文件夹都将回到应用抽屉。</string>
+    <string name="hiddenSpace_workProfile">工作资料 · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">管理隐藏的文件夹</string>
+    <string name="hiddenSpace_manageFolders_summary">在应用抽屉中长按文件夹，然后点按“隐藏文件夹”</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d 个隐藏的文件夹</item>
+        <item quantity="other">%d 个隐藏的文件夹</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d 个应用</item>
+        <item quantity="other">%d 个应用</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">没有隐藏的文件夹。在应用抽屉中长按文件夹，然后点按“隐藏文件夹”。</string>
+    <string name="hiddenSpace_unhideFolder">取消隐藏文件夹</string>
+    <string name="hiddenSpace_untitledFolder">未命名文件夹</string>
 </resources>

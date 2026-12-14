@@ -267,4 +267,31 @@
     <string name="enableRealtimeBlur_summary">Tenter d’activer le flou en temps réel dans les panneaux de notifications et de réglages rapides. Nécessite la prise en charge graphique de la ROM et peut augmenter la consommation ou causer des problèmes d’affichage. Redémarrez l’appareil après modification.</string>
     <string name="fixMyFilesNetworkStorage_title">Corriger la redirection du stockage réseau dans Mes fichiers</string>
     <string name="fixMyFilesNetworkStorage_summary">Pour la version internationale de Mes fichiers sur une ROM chinoise : empêche le stockage réseau de rediriger vers la page de mise à jour du Galaxy Store. La dernière version en cache est alignée sur la version installée</string>
+    <string name="hiddenSpace_section">Espace masqué</string>
+    <string name="hiddenSpace_enable_title">Activer l\'espace masqué</string>
+    <string name="hiddenSpace_enable_summary">Balayez vers la droite dans le tiroir d\'applis pour ouvrir un espace pour les applis peu utilisées. Elles restent installées et gardent leurs raccourcis</string>
+    <string name="hiddenSpace_manage_title">Gérer les applis masquées</string>
+    <plurals name="hiddenSpace_count">
+        <item quantity="one">%d appli dans l\'espace masqué</item>
+        <item quantity="other">%d applis dans l\'espace masqué</item>
+    </plurals>
+    <string name="hideAppDrawerScrollbar_title">Masquer la barre de défilement du tiroir</string>
+    <string name="hideAppDrawerScrollbar_summary">Masque la barre et l\'index A-Z à droite du tiroir vertical, y compris leur zone tactile</string>
+    <string name="hiddenSpace_restoreAll_title">Restaurer tous les éléments masqués</string>
+    <string name="hiddenSpace_restoreAll_summary">Remettre toutes les applis et tous les dossiers de l\'espace masqué dans le tiroir d\'applis</string>
+    <string name="hiddenSpace_restoreAll_confirm">Toutes les applis et tous les dossiers de l\'espace masqué reviendront dans le tiroir d\'applis.</string>
+    <string name="hiddenSpace_workProfile">Profil professionnel · %1$s</string>
+    <string name="hiddenSpace_manageFolders_title">Gérer les dossiers masqués</string>
+    <string name="hiddenSpace_manageFolders_summary">Appuyez longuement sur un dossier du tiroir d\'applis puis sur Masquer le dossier</string>
+    <plurals name="hiddenSpace_folderCount">
+        <item quantity="one">%d dossier masqué</item>
+        <item quantity="other">%d dossiers masqués</item>
+    </plurals>
+    <plurals name="hiddenSpace_folderApps">
+        <item quantity="one">%d appli</item>
+        <item quantity="other">%d applis</item>
+    </plurals>
+    <string name="hiddenSpace_noFolders">Aucun dossier masqué. Appuyez longuement sur un dossier du tiroir d\'applis puis sur Masquer le dossier.</string>
+    <string name="hiddenSpace_unhideFolder">Afficher le dossier</string>
+    <string name="hiddenSpace_untitledFolder">Dossier sans nom</string>
 </resources>

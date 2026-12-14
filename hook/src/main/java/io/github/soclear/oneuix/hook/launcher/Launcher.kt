@@ -24,6 +24,7 @@ import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.soclear.oneuix.common.Package
+import io.github.soclear.oneuix.common.SearchBarConfig
 import io.github.soclear.oneuix.hook.HomeSearchBarStyle
 import io.github.soclear.oneuix.hook.util.HookConfig
 import io.github.soclear.oneuix.hook.util.afterAttach
@@ -57,19 +58,25 @@ object Launcher {
                 val icon = layout.getChildAt(0)
                 val style = icon.reflect.call("getItemStyle") ?: return@intercept result
                 val position = style.reflect.call("getPosition") as Point
-                val balloon = layout.parent as View
-                val dock = balloon.parent as View
-                val bottom = balloon.top + layout.top + icon.top + position.y +
-                    (style.reflect.call("getItemSize") as Int)
+                val container = layout.parent as? View ?: return@intercept result
+                val dock = container.parent as? View ?: return@intercept result
+                val params = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return@intercept result
+                // The icons' bottom edge inside the hotseat container: independent of where the
+                // container sits, so the result never depends on what this hook set before.
+                val inner = layout.top + icon.top + position.y + (style.reflect.call("getItemSize") as Int)
                 val padding = (paddingDp * layout.resources.displayMetrics.density).roundToInt()
-                // Move the real dock bounds, not just padding or the drawn icons.
-                val params = dock.layoutParams as ViewGroup.MarginLayoutParams
-                val top = dock.rootView.height - padding - bottom
-                if (params.topMargin != top) {
-                    params.topMargin = top
-                    dock.layoutParams = params
+                // Where the container's top is now and where it has to be, in its parent (which
+                // reaches the window bottom: the launcher's own hotseat margins are measured from
+                // it). Layout positions only, so an animation running at the time does not count.
+                val delta = dock.height - padding - inner - container.top
+                // Move the real container bounds, both margins by the same amount: its height (and
+                // with it the icons' place inside it) stays as the launcher laid it out. Once in
+                // place delta is 0 and nothing is written.
+                if (delta != 0) {
+                    params.topMargin += delta
+                    params.bottomMargin -= delta
+                    container.layoutParams = params
                 }
-                dock.setPadding(dock.paddingLeft, dock.paddingTop, dock.paddingRight, 0)
             }
             result
         }
@@ -463,21 +470,30 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
-    fun modifyHomeSearchBar(colorLevel: Float, transparency: Float) {
+    fun modifyHomeSearchBar(config: SearchBarConfig) {
         if (param.packageName != Package.LAUNCHER) return
-        val style = HomeSearchBarStyle(colorLevel, transparency)
-        // WidgetSearchBar hosts the Google search widget and paints the pill with its own blur and
-        // dim layers. It is found when it attaches to a window: unlike a constructor or a small
-        // internal method, that framework call is not inlined away.
-        try {
-            val bar = param.classLoader.loadClass("com.honeyspace.ui.common.qsb.WidgetSearchBar")
-            xposedModule.hook(bar.getDeclaredMethod("onAttachedToWindow")).intercept { chain ->
-                val result = chain.proceed()
-                (chain.thisObject as? View)?.let(style::track)
-                result
+        val style = HomeSearchBarStyle(config)
+        // Rim, Google content size and the bars' place: the launcher's own layout, changed where it
+        // is computed (each part only when its option differs from One UI's look).
+        SearchBarLayout.onRimColor = style::refresh
+        SearchBarLayout.install(xposedModule, param.classLoader, config)
+        // WidgetSearchBar hosts the Google search widget, HomeSearchBar is Samsung's Finder bar; each
+        // paints its pill with its own blur and dim layers. They are found when they attach to a
+        // window: unlike a constructor or a small internal method, that call is not inlined away.
+        for ((name, kind) in listOf(
+            "com.honeyspace.ui.common.qsb.WidgetSearchBar" to HomeSearchBarStyle.Kind.GOOGLE,
+            "com.honeyspace.ui.common.qsb.HomeSearchBar" to HomeSearchBarStyle.Kind.FINDER,
+        )) {
+            try {
+                val bar = param.classLoader.loadClass(name)
+                xposedModule.hook(bar.getDeclaredMethod("onAttachedToWindow")).intercept { chain ->
+                    val result = chain.proceed()
+                    (chain.thisObject as? View)?.let { style.track(it, kind) }
+                    result
+                }
+            } catch (t: Throwable) {
+                xlog(t)
             }
-        } catch (t: Throwable) {
-            xlog(t)
         }
         // With HomeUp's DIY home screen the widget container is not always inside a WidgetSearchBar,
         // so it is also found through the launcher's own calls on it. A container inside a
@@ -497,15 +513,22 @@ object Launcher {
             xlog(t)
         }
         // The bar is also searched for in the launcher's view tree each time the launcher resumes:
-        // this finds it even when no hook on it fires.
+        // this finds it even when no hook on it fires. A search still queued from an earlier resume
+        // is replaced, and a search is skipped while both bars are already styled in that window.
         try {
             val activity = param.classLoader.loadClass("com.sec.android.app.launcher.Launcher")
+            val queued = java.util.WeakHashMap<View, List<Runnable>>()
             xposedModule.hook(activity.getDeclaredMethod("onResume")).intercept { chain ->
                 val result = chain.proceed()
                 val root = (chain.thisObject as? android.app.Activity)?.window?.decorView
                 if (root != null) {
-                    listOf(300L, 2000L, 5000L, 10000L).forEach { delay ->
-                        root.postDelayed({ runCatching { style.discover(root) } }, delay)
+                    queued.remove(root)?.forEach(root::removeCallbacks)
+                    val ref = WeakReference(root)
+                    queued[root] = listOf(300L, 2000L, 5000L, 10000L).map { delay ->
+                        Runnable {
+                            val view = ref.get() ?: return@Runnable
+                            if (!style.hasBothBars(view)) runCatching { style.discover(view) }
+                        }.also { root.postDelayed(it, delay) }
                     }
                 }
                 result

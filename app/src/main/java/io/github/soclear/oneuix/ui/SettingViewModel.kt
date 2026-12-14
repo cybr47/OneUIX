@@ -14,6 +14,7 @@ import io.github.soclear.oneuix.AudioEraserTileService
 import io.github.soclear.oneuix.R
 import io.github.soclear.oneuix.common.IgnoreUnknownKeysJson
 import io.github.soclear.oneuix.common.FodConfig
+import io.github.soclear.oneuix.common.HiddenSpaceConfig
 import io.github.soclear.oneuix.common.Package
 import io.github.soclear.oneuix.common.ONE_UI_VERSION
 import io.github.soclear.oneuix.common.Preference
@@ -89,6 +90,35 @@ class SettingViewModel(private val application: Application) : ViewModel() {
         }
     }
 
+    /** Hidden Space change from settings: bump the revision so it wins over older launcher-side edits. */
+    fun updateHiddenSpace(transform: (HiddenSpaceConfig) -> HiddenSpaceConfig) {
+        viewModelScope.launch {
+            dataStore.updateData { current ->
+                val old = current.other.hiddenSpace
+                val next = transform(old)
+                if (next == old) current
+                else current.copy(
+                    other = current.other.copy(
+                        hiddenSpace = next.copy(revision = maxOf(old.revision + 1, System.currentTimeMillis()))
+                    )
+                )
+            }
+            notifyHiddenSpaceChanged()
+        }
+    }
+
+    private fun notifyHiddenSpaceChanged() {
+        // Signature-protected and package-targeted; the launcher also checks this app's identity
+        // and then re-reads the settings file itself, so the intent carries no data.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+        application.sendBroadcast(
+            Intent(HiddenSpaceConfig.changedAction).setPackage(Package.LAUNCHER),
+            null, // the launcher's receiver requires the *sender* to hold changePermission
+            options,
+        )
+    }
+
     private fun notifyFodChanged() {
         // FOD is a One UI 9 feature. Do not fall back to anonymous broadcasts on
         // older platforms; the hook can still read settings at process startup.
@@ -109,7 +139,14 @@ class SettingViewModel(private val application: Application) : ViewModel() {
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun restoreFrom(input: InputStream) = withContext(Dispatchers.IO) {
         val restored = IgnoreUnknownKeysJson.decodeFromStream<Preference>(input)
-        dataStore.updateData { restored }
+        dataStore.updateData { current ->
+            // A restored backup is a settings-side change: give its Hidden Space list a new revision.
+            val hs = restored.other.hiddenSpace
+            restored.copy(other = restored.other.copy(hiddenSpace = hs.copy(
+                revision = maxOf(current.other.hiddenSpace.revision + 1, System.currentTimeMillis())
+            )))
+        }
         notifyFodChanged()
+        notifyHiddenSpaceChanged()
     }
 }

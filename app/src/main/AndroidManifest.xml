@@ -11,6 +11,12 @@
         android:name="${applicationId}.permission.FOD_REFRESH"
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.FOD_REFRESH" />
+
+    <!-- Only this signing identity may tell One UI Home to reload Hidden Space settings. -->
+    <permission
+        android:name="${applicationId}.permission.HIDDEN_SPACE_REFRESH"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.HIDDEN_SPACE_REFRESH" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-permission android:name="android.permission.NFC" />
 
@@ -115,6 +121,15 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Hide/Unhide changes made in One UI Home; the sender's identity is verified in code. -->
+        <receiver
+            android:name=".HiddenSpaceSyncReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="${applicationId}.HIDDEN_SPACE_LAUNCHER_CHANGED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".TilePreferencesActivity"
             android:exported="true"

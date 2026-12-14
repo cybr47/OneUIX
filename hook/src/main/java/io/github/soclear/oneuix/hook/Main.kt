@@ -8,6 +8,7 @@ import io.github.soclear.oneuix.common.Package
 import io.github.soclear.oneuix.hook.fod.FodSystemUi
 import io.github.soclear.oneuix.hook.launcher.Launcher
 import io.github.soclear.oneuix.hook.launcher.MediaPage
+import io.github.soclear.oneuix.hook.launcher.hiddenspace.HiddenSpace
 import io.github.soclear.oneuix.hook.systemui.AOD
 import io.github.soclear.oneuix.hook.systemui.AudioEraserTile
 import io.github.soclear.oneuix.hook.systemui.ComposeBatteryAppearance
@@ -41,6 +42,11 @@ class Main : XposedModule() {
             Package.SYSTEMUI if (processName == Package.SYSTEMUI) -> {
                 FodSystemUi.install(fod)
                 LockscreenShadeCloseFade.install()
+            }
+            // Installed even before the settings file exists, so Hidden Space and the drawer
+            // scrollbar option can be switched on live; every hook passes through while off.
+            Package.LAUNCHER if (processName == Package.LAUNCHER) -> {
+                HiddenSpace.install(this@Main, savedPreference?.other?.hiddenSpace)
             }
         }
         val preference = savedPreference ?: return@with
@@ -176,10 +182,7 @@ class Main : XposedModule() {
                     Launcher.hideAppsSearchBar()
                 }
                 if (preference.other.searchBarColorsEnabled) {
-                    Launcher.modifyHomeSearchBar(
-                        colorLevel = preference.other.searchBarColorLevel,
-                        transparency = preference.other.searchBarBackgroundTransparency
-                    )
+                    Launcher.modifyHomeSearchBar(preference.other.searchBarStyle)
                 }
 
                 if (preference.other.removeShortcutBadge) {

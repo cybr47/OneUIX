@@ -4,4 +4,13 @@
     <string name="restartRecovery">Reboot to recovery</string>
     <string name="restartDownload">Reboot to download mode</string>
     <string name="softReboot">Soft reboot</string>
+    <string name="hiddenSpace_title">Hidden Space</string>
+    <string name="hiddenSpace_hideApp">Hide app</string>
+    <string name="hiddenSpace_unhideApp">Unhide app</string>
+    <string name="hiddenSpace_hideFolder">Hide folder</string>
+    <string name="hiddenSpace_unhideFolder">Unhide folder</string>
+    <string name="hiddenSpace_folder">Folder</string>
+    <string name="hiddenSpace_appInfo">App info</string>
+    <string name="hiddenSpace_empty">No hidden apps</string>
+    <string name="hiddenSpace_emptyHint">Swipe right in Apps to open Hidden Space. Use Hide app from an app\'s long-press menu to move it here.</string>
 </resources>
