@@ -111,6 +111,12 @@ behaviour was read from the decompiled code. None of the targets have been run o
 | `FolderItem.FolderEvent.hideApps` (`MutableSharedFlow<HideApps>`), `HideApps(HiddenType, List)` | Verified. Its collector (`vb.c0`) only exists while the folder is open |
 | Hidden Space folder tiles and folder popup | Own implementation, styled to match One UI |
 | `AppscreenPot.onPlayEnded(HoneyState, long)` and `changeState(HoneyState, boolean, float, boolean, Function3)`, `com.honeyspace.sdk.HomeScreen` | Verified. Resets Hidden Space when the drawer is left for the home screen |
+| `WorkspaceViewModel` / `HotseatViewModel` constructors with `HoneySpaceInfo.isHomeOnlySpace()` | Verified. Home-only filter |
+| `WorkspaceViewModel` / `HotseatViewModel` `(HiddenType, List)` hide, DexKit by `hideList` | Verified (workspace: top-level apps only). Live hide on the home screen |
+| `HomeView.dispatchTouchEvent`, `getHoneyScreenManager()`, `getQuickOptionController()`, `HoneyScreenManager.isNormalHomescreen()` | Verified. Home-only panel |
+| `WorkspaceFastRecyclerView.getMinusOnePageOn()` / `getMinusOnePagePolicy()` | Verified. Media page replaced while Hidden Space is shown |
+| `Launcher.onStop()` / `onNewIntent(Intent)` | Verified. Home-only panel reset and close |
+| Workspace re-adding an unhidden app through `handlePackageChanged` in home-only mode | Experimental; checked after 2 s, restart fallback |
 
 ## Folders
 
@@ -128,6 +134,43 @@ behaviour was read from the decompiled code. None of the targets have been run o
   the folder.
 * The settings keep a snapshot (title, member list) of each hidden folder. The snapshot is shown in
   "Manage hidden folders" and used before the drawer has loaded.
+
+## "Home screen only" layout
+
+With **Settings > Home screen > Home screen layout > Home screen only** there is no drawer: every
+app lives on the home screen. Hidden Space then moves to the home screen and takes the media
+page's place, left of the first page.
+
+* **Separate space.** One UI Home builds this layout as its own space (`HoneySpaceInfo` named for
+  the home-only space, `isHomeOnlySpace()`), with its own view models and database rows. Hidden
+  Space only filters the workspace and the dock of that space. In the normal layout the home screen
+  is never filtered: its loader deletes rows of "hidden" apps ("Duplicated hidden item in
+  workspace"), which would delete the user's own shortcuts.
+* **Filter.** `WorkspaceViewModel` and `HotseatViewModel` constructors get the same package-source
+  proxy as the drawer (source, `PackageEventOperator`, the workspace repository; the hotseat
+  repository is a member). A Hidden Space app is reported as hidden, so the workspace does not add
+  it back.
+* **Hide app** is offered in the long-press menu of home screen and dock apps (not on home
+  folders). It calls the view model's own hide method (`hideList`, found with DexKit; config file
+  `OneUIX_HiddenSpaceHookConfig_v3.json`), whose native `handleHidden` is turned into a plain
+  removal of the row as in the drawer. Samsung's own hidden flag is never set. An app on more than
+  one row (dock, page, folder) has every row removed. An app inside a home folder leaves the folder
+  at the next screen-off restart of One UI Home.
+* **Unhide** uses the same launcher package callback as the drawer. Two seconds later Hidden Space
+  checks that the app is back on the home screen; if not, One UI Home restarts at the next screen
+  off. If an app stays on the home screen after a live hide, the same restart is requested, at most
+  once a day for the same apps, so a failing case cannot restart Home at every screen off.
+* **Media page.** The panel is attached to `HomeView` and opens with the same swipe and resistance
+  as in the drawer, from the first home page in the normal home state. While it is shown there,
+  `WorkspaceFastRecyclerView.getMinusOnePageOn()` answers false (the workspace no longer scrolls
+  into the media page) and the workspace's `getMinusOnePagePolicy()` reports no media page support
+  (no "Add media page" card in edit mode). The media page setting itself is not changed: turn Hidden
+  Space off, or switch the layout, and the media page is back as it was. The module's own "embed
+  app in media page" option is not reachable in this layout while Hidden Space is on.
+* **Closing.** Back closes the panel. It is reset when One UI Home stops (`Launcher.onStop`), and
+  closed with an animation when Home is pressed on the home screen (`Launcher.onNewIntent`).
+* If any of the home hooks is missing, Hidden Space stays drawer-only, and in this layout hidden
+  apps stay on the home screen as before. Nothing is removed without a place to find it.
 
 ## Search bar colours
 
@@ -195,5 +238,10 @@ on a device:
 * Rims in light and dark mode, and the Finder rim turned off.
 * Search: drawer search uses its own source, so hidden apps still appear in search results.
 * Work profile apps, installing, updating and uninstalling hidden apps, and large hidden lists.
+* "Home screen only" layout: swipe from the first page, the "Add media page" card gone from edit
+  mode, Hide app on page, dock and folder apps, Unhide (live re-add or restart), switching the
+  layout both ways with apps hidden, the home button and app launches from the panel, and the
+  panel's scrim over light and dark wallpapers. The media page must come back unchanged once
+  Hidden Space is off.
 * TalkBack: the panel hides the drawer from accessibility while open. There is no custom
   accessibility action yet to open Hidden Space without the swipe.
