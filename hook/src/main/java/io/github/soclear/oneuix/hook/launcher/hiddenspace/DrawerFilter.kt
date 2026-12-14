@@ -43,6 +43,19 @@ internal object DrawerFilter {
     var applistVmClass: Class<*>? = null
     var verticalVmClass: Class<*>? = null
 
+    /** Home screen view models of a "Home screen only" space (no drawer there). */
+    val homeViewModels: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
+    var workspaceVmClass: Class<*>? = null
+    var hotseatVmClass: Class<*>? = null
+
+    /**
+     * Whether the home screen built last belongs to a "Home screen only" space. Each layout is its
+     * own HoneySpace (`HoneySpaceInfo` is immutable), so switching layouts builds new view models.
+     */
+    @Volatile
+    var homeOnly = false
+        private set
+
     private class Handler(val real: Any) : InvocationHandler {
         override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? {
             val argc = args?.size ?: 0
@@ -125,6 +138,59 @@ internal object DrawerFilter {
         }
         return hooked > 0
     }
+
+    /**
+     * "Home screen only" layout: the home screen takes the drawer's place, so the same filter is
+     * applied to the workspace and the dock, but only in that layout.
+     *
+     * Verified targets: `WorkspaceViewModel` and `HotseatViewModel` constructors take a
+     * `HoneySpaceInfo` (`isHomeOnlySpace()`), the source, a `PackageEventOperator` and (workspace)
+     * its repository; the hotseat repository is a member. In the normal layout nothing is wrapped:
+     * the workspace deletes rows of "hidden" apps on load ("Duplicated hidden item in workspace"),
+     * which would delete the user's home shortcuts of Hidden Space apps there.
+     */
+    fun installHome(module: XposedModule, cl: ClassLoader): Boolean {
+        val spaceInfoClass = cl.loadClass("com.honeyspace.common.data.HoneySpaceInfo")
+        val isHomeOnlySpace = spaceInfoClass.getMethod("isHomeOnlySpace")
+        val isDexSpace = runCatching { spaceInfoClass.getMethod("isDexSpace") }.getOrNull()
+        var hooked = 0
+        for (name in listOf(
+            "com.honeyspace.ui.honeypots.workspace.viewmodel.WorkspaceViewModel",
+            "com.honeyspace.ui.honeypots.hotseat.viewmodel.HotseatViewModel",
+        )) {
+            val vmClass = runCatching { cl.loadClass(name) }.getOrNull() ?: continue
+            val workspace = name.endsWith(".WorkspaceViewModel")
+            if (workspace) workspaceVmClass = vmClass else hotseatVmClass = vmClass
+            for (ctor in vmClass.declaredConstructors) {
+                val types = ctor.parameterTypes
+                if (types.none { it == sourceInterface } || types.none { it == spaceInfoClass }) continue
+                module.hook(ctor).intercept { chain ->
+                    val info = chain.args.firstOrNull { spaceInfoClass.isInstance(it) }
+                    val only = info != null && runCatching { isHomeOnlySpace.invoke(info) == true }.getOrDefault(false)
+                    val dex = info != null && runCatching { isDexSpace?.invoke(info) == true }.getOrDefault(false)
+                    if (workspace && !dex) homeOnly = only
+                    if (!only) return@intercept chain.proceed()
+                    val args = chain.args.toTypedArray()
+                    for (i in args.indices) {
+                        val a = args[i] ?: continue
+                        runCatching { args[i] = wrapArgument(a) }.onFailure { HiddenSpace.log("wrap home arg", it) }
+                    }
+                    val result = chain.proceed(args)
+                    val vm = chain.thisObject
+                    if (vm != null) {
+                        homeViewModels += vm
+                        HiddenSpaceStore.main.post { runCatching { wrapMembers(vm) } }
+                    }
+                    result
+                }
+                hooked++
+            }
+        }
+        return hooked > 0
+    }
+
+    /** True while the home screen is a "Home screen only" layout and Hidden Space is on. */
+    val homeFiltering: Boolean get() = homeOnly && HiddenSpaceStore.filtering
 
     private fun wrapArgument(a: Any): Any {
         if (sourceInterface.isInstance(a)) return wrap(a)

@@ -3,6 +3,7 @@ package io.github.soclear.oneuix.hook.launcher.hiddenspace
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -16,7 +17,9 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.max
@@ -35,9 +38,14 @@ import kotlin.math.roundToInt
  *   (public getCurrentPage()). Vertical drawer: `VerticalApplistRecyclerView` (RecyclerView).
  * - Drawer icons: `com.honeyspace.ui.common.iconview.IconViewImpl` (TextView; getItemStyle()).
  * - Grid: `com.honeyspace.ui.common.util.GridController.getUiGridX()` in the view models.
+ *
+ * "Home screen only" layout (no drawer): the same panel is attached to the home screen's root,
+ * `com.honeyspace.ui.honeypots.homescreen.presentation.HomeView` (DragAnimatableFrameLayout,
+ * overrides dispatchTouchEvent; public getHoneyScreenManager() and getQuickOptionController()),
+ * and takes the media page's place left of the first page. See [installHome].
  */
 internal object HiddenSpacePanelHost {
-    private class Host(val container: ViewGroup) {
+    private class Host(val container: ViewGroup, val home: Boolean) {
         var panel: HiddenSpacePanel? = null
         var state = State.CLOSED
             set(v) {
@@ -87,6 +95,14 @@ internal object HiddenSpacePanelHost {
     private var gridX: Method? = null
     private var searchBarId = 0
 
+    // Home screen ("Home screen only" layout).
+    private var homeViewClass: Class<*>? = null
+    private var homeGetHoneyScreenManager: Method? = null
+    private var homeGetQuickOption: Method? = null
+    private var isNormalHomescreen: Method? = null
+    private var workspaceRecyclerClass: Class<*>? = null
+    @Volatile private var homeEnabled = false
+
     private val interpolator = PathInterpolator(0.22f, 0.25f, 0f, 1f)
 
     fun install(module: XposedModule, cl: ClassLoader) {
@@ -126,11 +142,89 @@ internal object HiddenSpacePanelHost {
         for (ctor in containerClass.declaredConstructors) {
             module.hook(ctor).intercept { chain ->
                 val r = chain.proceed()
-                (chain.thisObject as? ViewGroup)?.let(::attach)
+                (chain.thisObject as? ViewGroup)?.let { attach(it, home = false) }
                 r
             }
         }
     }
+
+    /**
+     * Hidden Space in the "Home screen only" layout, in place of the media page.
+     *
+     * Verified targets:
+     * - `HomeView` (see the class comment), and `HoneyScreenManager.isNormalHomescreen()`.
+     * - `com.honeyspace.ui.honeypots.workspace.presentation.WorkspaceFastRecyclerView` (extends
+     *   FastRecyclerView): `getMinusOnePageOn()` (= normal home state and the media page setting)
+     *   decides whether the workspace scrolls past its first page into the media page;
+     *   `getMinusOnePagePolicy().supportMinusOnePage()` decides whether edit mode shows the
+     *   "Add media page" card. Both are answered "no" only for the workspace, and only while
+     *   Hidden Space is shown there. The media page setting itself is never written: forcing the
+     *   policy globally would make One UI Home switch the setting off.
+     * - `com.sec.android.app.launcher.Launcher.onStop()` / `onNewIntent(Intent)`: Hidden Space
+     *   closes when Home is left or the Home button is pressed on the home screen.
+     *
+     * Call [disableHome] when the home filter could not be installed.
+     */
+    fun installHome(module: XposedModule, cl: ClassLoader) {
+        val homeView = cl.loadClass("com.honeyspace.ui.honeypots.homescreen.presentation.HomeView")
+        homeGetHoneyScreenManager = homeView.getMethod("getHoneyScreenManager")
+        homeGetQuickOption = runCatching { homeView.getMethod("getQuickOptionController") }.getOrNull()
+        isNormalHomescreen = cl.loadClass("com.honeyspace.sdk.HoneyScreenManager").getMethod("isNormalHomescreen")
+        val workspace = cl.loadClass("com.honeyspace.ui.honeypots.workspace.presentation.WorkspaceFastRecyclerView")
+        workspaceRecyclerClass = workspace
+        homeViewClass = homeView
+
+        val dispatch = homeView.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)
+        module.hook(dispatch).intercept { chain -> onDispatch(chain) }
+
+        // The media page is not reachable while Hidden Space takes its place.
+        val minusOneOn = workspace.getMethod("getMinusOnePageOn")
+        module.hook(minusOneOn).intercept { chain -> if (homeActive()) false else chain.proceed() }
+        val policyGetter = workspace.getMethod("getMinusOnePagePolicy")
+        val policyInterface = policyGetter.returnType
+        module.hook(policyGetter).intercept { chain ->
+            val real = chain.proceed() ?: return@intercept null
+            if (!homeActive() || !policyInterface.isInterface) return@intercept real
+            Proxy.newProxyInstance(policyInterface.classLoader, arrayOf(policyInterface)) { _, m, a ->
+                if (m.name == "supportMinusOnePage" && (a?.size ?: 0) == 0) false
+                else try { m.invoke(real, *(a ?: emptyArray())) } catch (e: InvocationTargetException) { throw e.targetException ?: e }
+            }
+        }
+
+        runCatching {
+            val launcher = cl.loadClass("com.sec.android.app.launcher.Launcher")
+            module.hook(launcher.getDeclaredMethod("onStop")).intercept { chain ->
+                val r = chain.proceed()
+                if (active > 0) for (h in hosts.values.toList()) if (h.home && h.state != State.CLOSED) reset(h)
+                r
+            }
+            module.hook(launcher.getDeclaredMethod("onNewIntent", Intent::class.java)).intercept { chain ->
+                val r = chain.proceed()
+                val intent = chain.args[0] as? Intent
+                if (active > 0 && intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
+                    for (h in hosts.values.toList()) if (h.home && h.state != State.CLOSED) close(h, animate = true)
+                }
+                r
+            }
+        }.onFailure { HiddenSpace.log("Home exit hooks unavailable", it) }
+
+        for (ctor in homeView.declaredConstructors) {
+            module.hook(ctor).intercept { chain ->
+                val r = chain.proceed()
+                (chain.thisObject as? ViewGroup)?.let { attach(it, home = true) }
+                r
+            }
+        }
+        homeEnabled = true
+    }
+
+    fun disableHome() {
+        homeEnabled = false
+        HiddenSpaceStore.main.post { for (h in hosts.values.toList()) if (h.home) { reset(h); h.panel?.visibility = View.GONE } }
+    }
+
+    /** Hidden Space replaces the media page now. */
+    private fun homeActive() = homeEnabled && DrawerFilter.homeFiltering
 
     // ---- drawer exit --------------------------------------------------------------------
 
@@ -177,8 +271,8 @@ internal object HiddenSpacePanelHost {
 
     // ---- lifecycle ----------------------------------------------------------------------
 
-    private fun attach(container: ViewGroup) {
-        val host = Host(container)
+    private fun attach(container: ViewGroup, home: Boolean) {
+        val host = Host(container, home)
         hosts[container] = host
         container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = schedulePrepare(host, 0)
@@ -209,7 +303,7 @@ internal object HiddenSpacePanelHost {
     private fun prepare(host: Host) {
         val c = host.container
         if (!c.isAttachedToWindow || host.state != State.CLOSED) return
-        if (!HiddenSpaceStore.filtering) {
+        if (!HiddenSpaceStore.filtering || (host.home && !homeActive())) {
             host.panel?.visibility = View.GONE
             return
         }
@@ -230,12 +324,20 @@ internal object HiddenSpacePanelHost {
             panel.bringToFront()
         }
         // Resolved here, once, so touch handling never scans fields or the view tree.
-        if (host.quickOption == null) host.quickOption = quickOptionControllerClass?.let { HsReflect.firstValueOfType(c, it) }
-        if (host.hsm == null) host.hsm = runCatching { getHoneyScreenManager!!.invoke(c) }.getOrNull()
-        host.paged = findVisible(c, fastRecyclerClass)?.let { java.lang.ref.WeakReference(it) }
+        if (host.home) {
+            if (host.quickOption == null) host.quickOption = runCatching { homeGetQuickOption?.invoke(c) }.getOrNull()
+            if (host.hsm == null) host.hsm = runCatching { homeGetHoneyScreenManager!!.invoke(c) }.getOrNull()
+            host.paged = findVisible(c, workspaceRecyclerClass)?.let { java.lang.ref.WeakReference(it) }
+            // Wallpaper behind: a light scrim keeps the labels readable, like a page over it.
+            panel.setBackgroundColor(HOME_SCRIM)
+        } else {
+            if (host.quickOption == null) host.quickOption = quickOptionControllerClass?.let { HsReflect.firstValueOfType(c, it) }
+            if (host.hsm == null) host.hsm = runCatching { getHoneyScreenManager!!.invoke(c) }.getOrNull()
+            host.paged = findVisible(c, fastRecyclerClass)?.let { java.lang.ref.WeakReference(it) }
+        }
         panel.visibility = View.INVISIBLE
         panel.translationX = -c.width.toFloat() * dir(c)
-        captureStyle(c)?.let(panel::applyStyle)
+        captureStyle(host)?.let(panel::applyStyle)
         c.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars())?.let { panel.setBottomInset(it.bottom) }
         // Keep the drawer free of Hidden Space apps (e.g. after a restart or a fresh drawer load).
         DrawerSync.hidePresent()
@@ -269,15 +371,17 @@ internal object HiddenSpacePanelHost {
         HiddenSpaceStore.main.post {
             for (h in hosts.values.toList()) {
                 h.lastPrepare = 0
-                if (!HiddenSpaceStore.filtering) reset(h)
+                if (!HiddenSpaceStore.filtering || (h.home && !homeActive())) reset(h)
                 schedulePrepare(h, 0)
                 h.panel?.let(::loadData)
             }
         }
     }
 
-    private fun captureStyle(c: ViewGroup): DrawerStyle? =
-        runCatching { captureStyleImpl(c) }.onFailure { HiddenSpace.log("style", it) }.getOrNull()
+    private fun captureStyle(host: Host): DrawerStyle? =
+        runCatching { captureStyleImpl(host.container, host.home) }.onFailure { HiddenSpace.log("style", it) }.getOrNull()
+
+    private const val HOME_SCRIM = 0x33000000
 
     // ---- gesture ------------------------------------------------------------------------
 
@@ -288,8 +392,10 @@ internal object HiddenSpacePanelHost {
         val ev = chain.args[0] as? MotionEvent ?: return chain.proceed()
         val host = hosts[c] ?: return chain.proceed()
         val panel = host.panel
-        if (panel == null || !HiddenSpaceStore.filtering) {
+        if (panel == null || !HiddenSpaceStore.filtering || (host.home && !homeActive())) {
             if (host.state != State.CLOSED) reset(host)
+            // Home screen: the layout may have become "Home screen only" after the view was built.
+            if (panel == null && host.home && ev.actionMasked == MotionEvent.ACTION_DOWN && homeActive()) schedulePrepare(host, 0)
             return chain.proceed()
         }
         return when (host.state) {
@@ -324,7 +430,8 @@ internal object HiddenSpacePanelHost {
         val c = host.container
         if (ev.pointerCount > 1 || inGestureInsets(c, ev)) return false
         val hsm = host.hsm ?: return false
-        val normal = runCatching { isAppsNormalState!!.invoke(hsm) == true }.getOrDefault(false)
+        val state = if (host.home) isNormalHomescreen else isAppsNormalState
+        val normal = runCatching { state!!.invoke(hsm) == true }.getOrDefault(false)
         if (!normal) return false
         val qoc = host.quickOption
         if (qoc != null && runCatching {
@@ -334,12 +441,16 @@ internal object HiddenSpacePanelHost {
         return true
     }
 
-    /** Paged drawer: only the first page reveals Hidden Space. Vertical drawer: anywhere. */
+    /**
+     * Paged drawer and home screen: only the first page reveals Hidden Space. Vertical drawer:
+     * anywhere. The home screen never opens it without its workspace.
+     */
     private fun pageAllows(host: Host): Boolean {
         val c = host.container
-        val paged = host.paged?.get()?.takeIf { it.isShown } ?: findVisible(c, fastRecyclerClass)
+        val cls = if (host.home) workspaceRecyclerClass else fastRecyclerClass
+        val paged = host.paged?.get()?.takeIf { it.isShown } ?: findVisible(c, cls)
         if (paged != null) return runCatching { getCurrentPage!!.invoke(paged) == 0 }.getOrDefault(false)
-        return true
+        return !host.home
     }
 
     private fun findVisible(root: ViewGroup, cls: Class<*>?): View? {
@@ -622,9 +733,11 @@ internal object HiddenSpacePanelHost {
         return null
     }
 
-    private fun columns(): Int? {
+    private fun columns(home: Boolean): Int? {
         val gc = gridControllerClass ?: return null
-        for (vm in DrawerFilter.viewModels.toList()) {
+        val vms = if (home) DrawerFilter.homeViewModels.filter { DrawerFilter.workspaceVmClass?.isInstance(it) == true }
+        else DrawerFilter.viewModels.toList()
+        for (vm in vms) {
             val g = HsReflect.firstValueOfType(vm, gc) ?: continue
             val x = runCatching { gridX!!.invoke(g) as Int }.getOrNull() ?: continue
             if (x in 2..12) return x
@@ -632,7 +745,7 @@ internal object HiddenSpacePanelHost {
         return null
     }
 
-    private fun captureStyleImpl(c: ViewGroup): DrawerStyle {
+    private fun captureStyleImpl(c: ViewGroup, home: Boolean): DrawerStyle {
         val fallback = HiddenSpacePanel.styleFallback(c.context)
         val icon = findIcon(c)
         val style = icon?.let { runCatching { getItemStyle!!.invoke(it) }.getOrNull() }
@@ -640,7 +753,8 @@ internal object HiddenSpacePanelHost {
             ?.takeIf { it > 0 } ?: icon?.compoundDrawables?.get(1)?.bounds?.width()?.takeIf { it > 0 } ?: fallback.iconSizePx
         val drawablePadding = style?.let { runCatching { itemStyleGetDrawablePadding!!.invoke(it) as Int }.getOrNull() }
             ?: icon?.compoundDrawablePadding ?: fallback.drawablePaddingPx
-        val list = findVisible(c, fastRecyclerClass) ?: findVisible(c, verticalRecyclerClass)
+        val list = if (home) findVisible(c, workspaceRecyclerClass)
+        else findVisible(c, fastRecyclerClass) ?: findVisible(c, verticalRecyclerClass)
         var side = fallback.sidePaddingPx
         if (list != null) {
             val loc = IntArray(2).also { list.getLocationInWindow(it) }
@@ -670,7 +784,7 @@ internal object HiddenSpacePanelHost {
             if (parent != null && parent !== list && parent.height in ic.height..ic.height * 2) parent.height else ic.height
         } ?: 0
         return DrawerStyle(
-            columns = columns() ?: fallback.columns,
+            columns = columns(home) ?: fallback.columns,
             iconSizePx = iconSize,
             drawablePaddingPx = drawablePadding,
             labelSizePx = icon?.textSize ?: fallback.labelSizePx,

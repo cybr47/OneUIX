@@ -35,6 +35,8 @@ internal object DrawerSync {
     private lateinit var hiddenTypeUser: Any
     private var pagedHide: Method? = null
     private var verticalHide: Method? = null
+    private var workspaceHide: Method? = null
+    private var hotseatHide: Method? = null
     private var handleHiddenHooked = false
     private var popupAnchorInfo: Class<*>? = null
     private var getItemInfo: Method? = null
@@ -71,7 +73,13 @@ internal object DrawerSync {
         }
     }
 
-    fun install(module: XposedModule, cl: ClassLoader, pagedHideName: String?) {
+    fun install(
+        module: XposedModule,
+        cl: ClassLoader,
+        pagedHideName: String?,
+        workspaceHideName: String? = null,
+        hotseatHideName: String? = null,
+    ) {
         val hiddenType = cl.loadClass("com.honeyspace.sdk.database.field.HiddenType")
         hiddenTypeUser = hiddenType.enumConstants!!.first { (it as Enum<*>).name == "USER" }
 
@@ -86,6 +94,14 @@ internal object DrawerSync {
             }
             verticalHide = candidates.singleOrNull()?.apply { isAccessible = true }
         }
+
+        // "Home screen only" layout: WorkspaceViewModel / HotseatViewModel hide methods (the ones
+        // checking parameter "hideList"; found with DexKit). Same handleHidden path as the drawer.
+        fun hideMethod(vm: Class<*>?, name: String?) = if (vm == null || name == null) null else runCatching {
+            vm.getDeclaredMethod(name, hiddenType, List::class.java).apply { isAccessible = true }
+        }.getOrNull()
+        workspaceHide = hideMethod(DrawerFilter.workspaceVmClass, workspaceHideName)
+        hotseatHide = hideMethod(DrawerFilter.hotseatVmClass, hotseatHideName)
 
         popupAnchorInfo = runCatching { cl.loadClass("com.honeyspace.common.interfaces.quickoption.PopupAnchorInfo") }.getOrNull()
         getItemInfo = popupAnchorInfo?.getMethod("getItemInfo")
@@ -143,7 +159,9 @@ internal object DrawerSync {
                     val data = getHoneyData.invoke(ds, chain.args[0] as Int) ?: return@runCatching false
                     val cn = (getComponent.invoke(data) as? String)?.let(ComponentName::unflattenFromString) ?: return@runCatching false
                     val key = AppKey(cn, getProfileId.invoke(data) as Int)
-                    pendingHide.remove(key) != null
+                    // Kept until it expires: on the home screen one app can have several rows
+                    // (workspace, dock, folders), each hidden through its own call.
+                    pendingHide.containsKey(key)
                 }
             }.getOrDefault(false)
             if (forced) chain.proceed(arrayOf(chain.args[0], chain.args[1], true)) else chain.proceed()
@@ -192,7 +210,8 @@ internal object DrawerSync {
         val want = HiddenSpaceStore.activeHidden
         if (want.isEmpty()) return
         var needRestart = false
-        for (vm in DrawerFilter.viewModels.toList()) {
+        val home = if (DrawerFilter.homeFiltering) DrawerFilter.homeViewModels.toList() else emptyList()
+        for (vm in DrawerFilter.viewModels.toList() + home) {
             val present = presentIn(vm)
             val now = SystemClock.uptimeMillis()
             val toHide = present.intersect(want).filterTo(HashSet()) { (attempted[it] ?: Long.MIN_VALUE / 2) + RETRY_MS < now }
@@ -201,6 +220,8 @@ internal object DrawerSync {
             val method = when {
                 DrawerFilter.applistVmClass?.isInstance(vm) == true -> pagedHide
                 DrawerFilter.verticalVmClass?.isInstance(vm) == true -> verticalHide
+                DrawerFilter.workspaceVmClass?.isInstance(vm) == true -> workspaceHide
+                DrawerFilter.hotseatVmClass?.isInstance(vm) == true -> hotseatHide
                 else -> null
             }
             val componentKeys = DrawerFilter.componentKeysFor(toHide).ifEmpty { componentKeysFromDrawer(vm, toHide) }
@@ -214,8 +235,36 @@ internal object DrawerSync {
             }
             runCatching { HsReflect.invoke(method, vm, hiddenTypeUser, componentKeys) }
                 .onFailure { HiddenSpace.log("drawer hide", it); needRestart = true }
+            // The home screen only drops top-level icons live; an app inside a home folder stays
+            // until Home restarts (its loader then deletes rows of hidden apps).
+            if (vm in home) HiddenSpaceStore.main.postDelayed({
+                val left = presentIn(vm).filterTo(HashSet()) { it in HiddenSpaceStore.activeHidden }
+                if (left.isNotEmpty()) requestHomeRestart(left)
+            }, VERIFY_MS)
         }
         if (needRestart) restartPending = true
+    }
+
+    private const val VERIFY_MS = 2_000L
+    private const val HOME_RESTART_PREFS = "oneuix_hidden_space_home"
+    private const val HOME_RESTART_GAP_MS = 24 * 60 * 60 * 1000L
+
+    /**
+     * Restart Home at the next screen off, at most once a day for the same apps: if a restart does
+     * not remove them either, Home is not restarted at every screen off.
+     */
+    private fun requestHomeRestart(keys: Set<AppKey>) {
+        val prefs = runCatching {
+            HiddenSpaceStore.app.createDeviceProtectedStorageContext().getSharedPreferences(HOME_RESTART_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        val id = keys.map { "${it.component.flattenToShortString()}#${it.userId}" }.sorted().joinToString(",").hashCode().toString()
+        val last = prefs.getLong(id, 0L)
+        if (now - last in 0 until HOME_RESTART_GAP_MS) return
+        val editor = prefs.edit()
+        prefs.all.forEach { (k, v) -> if (v !is Long || v < now - HOME_RESTART_GAP_MS) editor.remove(k) }
+        editor.putLong(id, now).apply()
+        restartPending = true
     }
 
     private fun componentKeysFromDrawer(vm: Any, wanted: Set<AppKey>): List<Any> {
@@ -253,6 +302,12 @@ internal object DrawerSync {
                 runCatching { cb.onPackageChanged(pkg, user) }.onFailure { HiddenSpace.log("package changed", it) }
             }
         }
+        // "Home screen only": not verified that the workspace re-adds an app this way, so check.
+        if (DrawerFilter.homeOnly && DrawerFilter.homeViewModels.isNotEmpty()) HiddenSpaceStore.main.postDelayed({
+            val present = HashSet<AppKey>()
+            DrawerFilter.homeViewModels.toList().forEach { present += presentIn(it) }
+            if (keys.any { it !in present && it !in HiddenSpaceStore.activeHidden }) restartPending = true
+        }, VERIFY_MS * 2)
     }
 
     /** The native "hidden by user" type, for folder hide events. */

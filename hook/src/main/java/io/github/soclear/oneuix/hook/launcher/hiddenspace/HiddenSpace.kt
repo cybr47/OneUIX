@@ -61,9 +61,19 @@ object HiddenSpace {
         val filter = surface && runCatching { DrawerFilter.install(module, cl) }
             .onFailure { log("Drawer filter unavailable; Hidden Space disabled", it) }.getOrDefault(false)
 
+        // "Home screen only" layout: the same panel replaces the media page and the same filter
+        // keeps Hidden Space apps off the home screen. Only installed with a working surface.
+        val homeFilter = filter && runCatching {
+            HiddenSpacePanelHost.installHome(module, cl)
+            DrawerFilter.installHome(module, cl)
+        }.onFailure { log("Home screen only hooks unavailable; Hidden Space stays drawer-only", it) }.getOrDefault(false)
+        if (!homeFilter) HiddenSpacePanelHost.disableHome()
+
         if (filter) {
             val dex = runCatching { context.drawerMethods() }.onFailure { log("DexKit", it) }.getOrNull()
-            runCatching { DrawerSync.install(module, cl, dex?.pagedHideMethod) }.onFailure { log("Drawer sync", it) }
+            runCatching {
+                DrawerSync.install(module, cl, dex?.pagedHideMethod, dex?.workspaceHideMethod, dex?.hotseatHideMethod)
+            }.onFailure { log("Drawer sync", it) }
             HiddenSpaceStore.surfaceReady = true
             HideAppOption.foldersReady = runCatching {
                 DrawerFolders.install(module, cl, dex?.pagedReloadMethod?.ifEmpty { null })
@@ -98,10 +108,13 @@ object HiddenSpace {
         val pagedHideMethod: String? = null,
         /** `resetSearchResult`: clears the page items and loads them again. */
         val pagedReloadMethod: String? = null,
+        /** "Home screen only": WorkspaceViewModel / HotseatViewModel hide methods. */
+        val workspaceHideMethod: String? = null,
+        val hotseatHideMethod: String? = null,
     ) : HookConfig
 
     private fun Context.drawerMethods(): Config? = getHookConfig<Config>(
-        file = File(filesDir, "OneUIX_HiddenSpaceHookConfig_v2.json"),
+        file = File(filesDir, "OneUIX_HiddenSpaceHookConfig_v3.json"),
     ) {
         System.loadLibrary("dexkit")
         DexKitBridge.create(classLoader, true).use { bridge ->
@@ -123,7 +136,23 @@ object HiddenSpace {
                     usingStrings("resetSearchResult, clear items")
                 }
             }.singleOrNull()
-            Config(longVersionCode, hide?.name, reload?.name)
+            // WorkspaceViewModel and HotseatViewModel: of their (HiddenType, List) methods only
+            // the hide one checks "hideList" (the show one checks "showItems").
+            fun homeHide(cls: String) = runCatching {
+                bridge.findMethod {
+                    matcher {
+                        declaredClass(cls)
+                        paramTypes("com.honeyspace.sdk.database.field.HiddenType", "java.util.List")
+                        returnType("void")
+                        usingStrings("hideList")
+                    }
+                }.singleOrNull()?.name
+            }.getOrNull()
+            Config(
+                longVersionCode, hide?.name, reload?.name,
+                homeHide("com.honeyspace.ui.honeypots.workspace.viewmodel.WorkspaceViewModel"),
+                homeHide("com.honeyspace.ui.honeypots.hotseat.viewmodel.HotseatViewModel"),
+            )
         }
     }
 }

@@ -25,6 +25,11 @@ import io.github.soclear.oneuix.common.R as CommonR
  *   a drawer folder (hb.v returns false for home-screen folders). `isFolderItem()` marks a drawer
  *   folder (h8.c / hh.c), `isItemInFolder()` an app inside an open folder.
  *
+ * "Home screen only" layout ([DrawerFilter.homeFiltering]): there is no drawer, so the option is
+ * offered on apps of the home screen and the dock instead (workspace `yh.y0` and hotseat `sc.m`
+ * items are PopupAnchorInfo too; isAppListItem() is false for them). Home folders are not offered.
+ * An app inside a home folder leaves the folder when Home next restarts (screen off).
+ *
  * The same option reads "Hide folder" on a drawer folder (see [DrawerFolders]). Locked folders
  * (One UI folder lock) are never offered: Hidden Space would bypass the lock.
  *
@@ -88,10 +93,12 @@ internal object HideAppOption {
                 "isSupported" -> {
                     val info = args?.getOrNull(1)
                     HiddenSpaceStore.filtering && info != null && runCatching {
-                        isAppListItem.invoke(info) == true && when {
+                        if (isAppListItem.invoke(info) == true) when {
                             isFolderItem.invoke(info) == true -> folderOf(info) != null
                             isItemInFolder.invoke(info) == true -> foldersReady && appKeyOf(info) != null
                             else -> appKeyOf(info) != null
+                        } else {
+                            DrawerFilter.homeFiltering && isFolderItem.invoke(info) != true && appKeyOf(info) != null
                         }
                     }.getOrDefault(false)
                 }
@@ -138,13 +145,18 @@ internal object HideAppOption {
             if (o == null || synchronized(ours) { o !in ours }) return@intercept chain.proceed()
             runCatching {
                 val info = getItemInfoOfOption.invoke(o)
-                val folder = folderOf(info)
+                val homeItem = isAppListItem.invoke(info) != true
+                val folder = if (homeItem) null else folderOf(info)
                 val inFolder = folder == null && isItemInFolder.invoke(info) == true
                 val key = if (folder == null) appKeyOf(info) else null
                 // kotlin.jvm.functions.Function0 of the launcher's class loader, not ours.
                 getClose.invoke(o)?.let { close -> HsReflect.method(close.javaClass, "invoke", 0)?.invoke(close) }
                 when {
                     folder != null -> DrawerFolders.hideFolder(folder)
+                    key != null && homeItem -> {
+                        HiddenSpace.hideFromDrawer(key)
+                        if (inFolder) DrawerSync.requestRestartOnScreenOff()
+                    }
                     key != null && inFolder -> {
                         HiddenSpace.hideFromDrawer(key)
                         if (!DrawerFolders.hideInFolder(key)) DrawerSync.requestRestartOnScreenOff()
