@@ -56,4 +56,12 @@ class StatusBarAppearanceTest {
         assertEquals(LockscreenPart.CARRIER, part(null, "com.android.keyguard.CarrierText"))
         assertEquals(LockscreenPart.CONNECTIVITY_ICONS, part("statusIcons", "com.android.systemui.statusbar.phone.StatusIconContainer"))
     }
+
+    @Test
+    fun connectivitySlotsAreSeparatedFromOtherIndicators() {
+        listOf("wifi", "mobile", "mobile2", "stacked_mobile", "bluetooth", "airplane", "vpn", "VoLTE", "data_saver")
+            .forEach { assertTrue(it, StatusBarAppearance.isConnectivitySlot(it)) }
+        listOf("alarm_clock", "zen", "volume", "location", "nfc_on", "headset", "rotate")
+            .forEach { assertFalse(it, StatusBarAppearance.isConnectivitySlot(it)) }
+    }
 }

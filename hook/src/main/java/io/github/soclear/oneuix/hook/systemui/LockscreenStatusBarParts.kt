@@ -1,7 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
 import android.app.KeyguardManager
-import android.content.res.Resources
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +9,7 @@ import io.github.soclear.oneuix.common.BuildConfig
 import io.github.soclear.oneuix.common.Package
 import io.github.soclear.oneuix.common.StatusBarAppearance
 import io.github.soclear.oneuix.common.StatusBarAppearance.LockscreenPart
+import io.github.soclear.oneuix.hook.util.ViewLookup
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
@@ -20,8 +20,12 @@ import java.util.WeakHashMap
  * One UI 9 can show the lock screen's carrier, notification icons and battery in the same status
  * bar view that Home uses, not only in KeyguardStatusBarView. With [onlyWhileLocked] the parts are
  * hidden only while the keyguard is locked and put back as soon as it is not, so Home and apps are
- * never changed. Native code can show a part again, so the choice is re-applied before each draw.
- * Views are tracked weakly and every listener is removed on detach.
+ * never changed.
+ *
+ * Work is driven by the view system, not by time: the views to hide are searched for again only
+ * after a layout pass of the bar's window (icons are added, removed or re-shown through layout),
+ * and before each draw only the cached views' visibility is checked. Views are tracked weakly and
+ * every listener is removed on detach.
  */
 internal class LockscreenStatusBarParts(
     private val hidden: Set<LockscreenPart>,
@@ -32,17 +36,21 @@ internal class LockscreenStatusBarParts(
 ) {
     // Only identity is stored. A value that referenced the view would keep it alive forever.
     private val tracked = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+    @Volatile private var reported = false
 
     fun track(bar: View) {
         if (hidden.isNotEmpty() && tracked.add(bar)) Bar(bar)
     }
 
-    private inner class Bar(view: View) : ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+    private inner class Bar(view: View) :
+        ViewTreeObserver.OnPreDrawListener,
+        ViewTreeObserver.OnGlobalLayoutListener,
+        View.OnAttachStateChangeListener {
         private val view = WeakReference(view)
         private val keyguard = view.context.getSystemService(KeyguardManager::class.java)
         private var observer: ViewTreeObserver? = null
         private var targets = emptyList<WeakReference<View>>()
-        private var foundAt = 0L
+        private var dirty = true
         private var checkedAt = 0L
         private var locked = false
         private var dumped = false
@@ -56,15 +64,29 @@ internal class LockscreenStatusBarParts(
         }
 
         override fun onViewAttachedToWindow(v: View) {
-            if (observer == null) observer = v.viewTreeObserver.also { it.addOnPreDrawListener(this) }
+            if (observer == null) observer = v.viewTreeObserver.also {
+                it.addOnPreDrawListener(this)
+                it.addOnGlobalLayoutListener(this)
+            }
+            dirty = true
             apply()
         }
 
         override fun onViewDetachedFromWindow(v: View) {
-            observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+            observer?.takeIf { it.isAlive }?.let {
+                it.removeOnPreDrawListener(this)
+                it.removeOnGlobalLayoutListener(this)
+            }
             observer = null
             targets = emptyList()
+            dirty = true
             restore()
+        }
+
+        override fun onGlobalLayout() {
+            // Icons appear, disappear and are re-shown through layout: search again before the
+            // next draw, once, however many layout passes ran in between.
+            dirty = true
         }
 
         override fun onPreDraw(): Boolean {
@@ -90,12 +112,10 @@ internal class LockscreenStatusBarParts(
                     return
                 }
                 var views = targets.mapNotNull { it.get() }
-                val now = SystemClock.uptimeMillis()
-                // Icons are added at any time, so search again regularly, not only when empty.
-                if (views.size != targets.size || now - foundAt >= 300 || views.any { it.parent == null }) {
+                if (dirty || views.size != targets.size || views.any { it.parent == null }) {
+                    dirty = false
                     views = find(bar)
                     targets = views.map(::WeakReference)
-                    foundAt = now
                 }
                 views.forEach {
                     if (it.visibility != View.GONE) {
@@ -104,7 +124,10 @@ internal class LockscreenStatusBarParts(
                     }
                 }
             } catch (t: Throwable) {
-                report(t)
+                if (!reported) {
+                    reported = true
+                    report(t)
+                }
             }
         }
 
@@ -160,9 +183,7 @@ internal class LockscreenStatusBarParts(
          * class name. Search only this window's view tree, and never match arbitrary Compose views.
          */
         private fun batteryHostInWindow(bar: View): List<View> {
-            val id = bar.resources.getIdentifier(
-                "battery_meter_composable_view", "id", Package.SYSTEMUI
-            )
+            val id = ViewLookup.id(bar, "battery_meter_composable_view", Package.SYSTEMUI)
             if (id == 0) return emptyList()
             val root = bar.rootView
             val found = mutableListOf<View>()
@@ -210,7 +231,7 @@ internal class LockscreenStatusBarParts(
             var hasSlots = false
             val icons = mutableListOf<View>()
             fun walk(view: View) {
-                val slot = runCatching { view.javaClass.getMethod("getSlot").invoke(view) as? String }.getOrNull()
+                val slot = ViewLookup.slot(view)
                 if (slot != null) {
                     hasSlots = true
                     if (isConnectivitySlot(slot)) icons += view
@@ -236,9 +257,7 @@ internal class LockscreenStatusBarParts(
                 (view is ViewGroup && (0 until view.childCount).any { containsPart(view.getChildAt(it), part) })
     }
 
-    private fun entryName(view: View): String? =
-        if (view.id == View.NO_ID) null
-        else try { view.resources.getResourceEntryName(view.id) } catch (_: Resources.NotFoundException) { null }
+    private fun entryName(view: View): String? = ViewLookup.entryName(view)
 
     /** Debug builds only: one line per view, so a mismatch with a firmware's layout is visible. */
     private fun describe(root: View): String = buildString {

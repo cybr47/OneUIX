@@ -35,6 +35,7 @@ import io.github.soclear.oneuix.hook.systemui.LockscreenStatusBarParts
 import io.github.soclear.oneuix.hook.util.afterAttach
 import io.github.soclear.oneuix.hook.util.afterAttachTry
 import io.github.soclear.oneuix.hook.util.reflect
+import io.github.soclear.oneuix.hook.util.ViewLookup
 import io.github.soclear.oneuix.hook.util.xlog
 import java.lang.reflect.Modifier
 import java.time.LocalDateTime
@@ -457,9 +458,7 @@ object StatusBar {
         return found
     }
 
-    private fun lockscreenEntryName(view: View): String? =
-        if (view.id == View.NO_ID) null
-        else runCatching { view.resources.getResourceEntryName(view.id) }.getOrNull()
+    private fun lockscreenEntryName(view: View): String? = ViewLookup.entryName(view)
 
     /** Outermost views under [root] (never [root] itself) that are the given lock screen part. */
     private fun findLockscreenParts(root: View, part: StatusBarAppearance.LockscreenPart): List<View> {
@@ -486,9 +485,7 @@ object StatusBar {
             // Always add the dedicated One UI 9 Compose battery host, even if a legacy
             // BatteryMeterView was found in this subtree. That legacy match may not be the
             // battery actually rendered in the status bar.
-            val batteryHostId = root.resources.getIdentifier(
-                "battery_meter_composable_view", "id", Package.SYSTEMUI
-            )
+            val batteryHostId = ViewLookup.id(root, "battery_meter_composable_view", Package.SYSTEMUI)
             if (batteryHostId != 0) {
                 fun visitWindow(view: View) {
                     if (view.id == batteryHostId) {
@@ -533,22 +530,13 @@ object StatusBar {
         }
     }
 
-    private fun isLockscreenConnectivitySlot(slot: String): Boolean {
-        val normalized = slot.lowercase()
-        return listOf(
-            "bluetooth", "wifi", "wlan", "mobile", "cellular", "signal", "airplane",
-            "ethernet", "hotspot", "tethering", "vpn", "volte", "vonr", "vowifi",
-            "hd_voice", "voice_over_lte", "5g", "4g", "3g", "lte", "roaming",
-            "no_sim", "sim_card", "data_saver"
-        ).any { token -> normalized.contains(token) }
-    }
+    private fun isLockscreenConnectivitySlot(slot: String): Boolean =
+        StatusBarAppearance.isConnectivitySlot(slot)
 
     private fun hideLockscreenConnectivityIconSlots(root: View) {
         // StatusBarIconView exposes its Samsung/SystemUI slot through getSlot(). Filter
         // those individually to keep non-connectivity indicators (for example alarms).
-        val slot = runCatching {
-            root.javaClass.getMethod("getSlot").invoke(root) as? String
-        }.getOrNull()
+        val slot = ViewLookup.slot(root)
         if (slot != null) {
             if (isLockscreenConnectivitySlot(slot)) root.visibility = View.GONE
             return

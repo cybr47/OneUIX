@@ -29,4 +29,20 @@ object StatusBarAppearance {
             else -> null
         }
     }
+
+    private val connectivityTokens = listOf(
+        "bluetooth", "wifi", "wlan", "mobile", "cellular", "signal", "airplane",
+        "ethernet", "hotspot", "tethering", "vpn", "volte", "vonr", "vowifi",
+        "hd_voice", "voice_over_lte", "5g", "4g", "3g", "lte", "roaming",
+        "no_sim", "sim_card", "data_saver"
+    )
+
+    /**
+     * Whether a status bar icon slot belongs to connectivity (radios, networks, VPN). Other
+     * indicators in the same container, such as alarm or Do Not Disturb, return false.
+     */
+    fun isConnectivitySlot(slot: String): Boolean {
+        val normalized = slot.lowercase()
+        return connectivityTokens.any { normalized.contains(it) }
+    }
 }
