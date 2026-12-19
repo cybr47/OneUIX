@@ -4,22 +4,14 @@ This opt-in feature replaces Samsung's automatic Audio eraser top banner with a 
 OneUIX QS tile. Samsung still owns app detection, audio processing, account checks,
 strength, voice focus, and the detail UI. No Instagram/Snapchat APK modification is used.
 
-## Install the test build
+## Use
 
-The **Audio eraser test APK** Actions workflow runs on `feat/audio-eraser-tile` and
-uploads **OneUIX-AudioEraser-Test**. The APK uses the separate application ID
-`io.github.cybr47.oneuix.audioeraser`, allowing it to coexist with the normal module.
-Its signing key is a debug key; it does not replace an official/release-signed install.
-
-1. Install `OneUIX-AudioEraser-Test.apk` from the successful Actions run.
-2. Disable the existing OneUIX module in LSPosed before enabling **OneUIX Audio eraser test**.
-   Two copies must not hook SystemUI at the same time. Enable the same relevant scopes,
-   including **System UI**, and open the test app once to save its preferences.
-3. In the test app, open **System UI → Quick settings → Audio eraser as a Quick Settings tile**.
-4. Turn it on and restart SystemUI using the app's existing button (or reboot).
-5. Edit the quick panel, add **Audio eraser**, then move/resize it using Samsung's editor.
-6. Tap its icon to toggle Audio eraser. Expand/secondary-click or long-press it for
-   Samsung's original strength and voice focus panel.
+1. In OneUIX, open **System UI → Quick settings → Add Audio Eraser QS Tile** and turn it on.
+   System UI must be in the module's LSPosed scope.
+2. Restart System UI (the app's force-stop button) or reboot.
+3. Edit the quick panel, add **Audio eraser**, then move or resize it with Samsung's editor.
+4. Tap its icon to toggle Audio eraser. Expand or long-press it for Samsung's original
+   strength and voice focus panel.
 
 The tile stays in the layout when unavailable. It is greyed out when Samsung reports
 no eligible playback or a dimmed mode. A supported app that is paused/silent may be
@@ -27,8 +19,7 @@ unavailable, just as it is with Samsung's original detection. An available but s
 effect uses the normal inactive tile color and can be turned on. Samsung's IAE apps retain
 Samsung's own "no additional settings" behavior.
 
-To restore the automatic banner, disable the option and restart SystemUI. To return to
-the existing module, disable the test module, re-enable the existing one, and restart.
+To restore the automatic banner, disable the option and restart SystemUI.
 
 ## Implementation and compatibility
 
@@ -43,8 +34,7 @@ combine transform before installing the bridge. It reads the native controller's
 Hooks on `updateEnabled`, `updatePlaybackAllowed`, `updatePackageName`,
 `updatePackageLabel` and `updateMode` refresh existing tile instances, including when
 playback starts without changing the effect mode. Saved preferences do not determine
-availability. This follows the implementation reverse-engineered from the working
-`b09f996` APK; its settings text and icon are retained. Toggle and expansion call Samsung's own actions on the main thread;
+availability. Toggle and expansion call Samsung's own actions on the main thread;
 `getDetailAdapter` returns Samsung's original adapter where supported. The top banner's
 Audio eraser visibility input is suppressed only after the native controller is captured.
 Other top banners and playback monitoring continue normally.
