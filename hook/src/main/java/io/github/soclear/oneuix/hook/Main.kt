@@ -350,14 +350,12 @@ class Main : XposedModule() {
                 }
 
                 if (ONE_UI_VERSION >= 90000) {
-                    if (processName == Package.SYSTEMUI) {
-                        ComposeBatteryAppearance.install(preference.systemUI.statusBar)
-                        if (preference.systemUI.statusBar.hideWifiGenerationDigit) {
-                            WifiGeneration.hideDigit()
-                        }
-                        if (preference.systemUI.statusBar.smartConnectivity) {
-                            SmartConnectivity.install()
-                        }
+                    ComposeBatteryAppearance.install(preference.systemUI.statusBar)
+                    if (preference.systemUI.statusBar.hideWifiGenerationDigit) {
+                        WifiGeneration.hideDigit()
+                    }
+                    if (preference.systemUI.statusBar.smartConnectivity) {
+                        SmartConnectivity.install()
                     }
                 } else {
                     if (preference.systemUI.statusBar.hideBatteryIcon) {
@@ -468,10 +466,6 @@ class Main : XposedModule() {
                     QS.hideSmartViewQsTile()
                 }
 
-                if (preference.systemUI.qs.turnOn5gQsTile) {
-                    QS.turnOn5gQsTile()
-                }
-
                 if (preference.systemUI.qs.hideAudioEraserBanner) {
                     // Both hook the same banner pipeline, so only one may run. One UI 9 keeps the
                     // transform hook shared with the Audio Eraser tile; older versions use the
@@ -485,6 +479,10 @@ class Main : XposedModule() {
 
                 if (preference.systemUI.qs.audioEraserQsTileEnabled) {
                     AudioEraserTile.install()
+                }
+
+                if (preference.systemUI.qs.turnOn5gQsTile) {
+                    QS.turnOn5gQsTile()
                 }
 
                 run {
@@ -688,7 +686,7 @@ class Main : XposedModule() {
         if (preference.android.disableFlagSecure) {
             DisableFlagSecure.hookSystemServer(classLoader)
         }
-        if (preference.android.removeAasaInstallRestriction) {
+            if (preference.android.removeAasaInstallRestriction) {
             Android.removeAasaInstallRestriction()
         }
     }
