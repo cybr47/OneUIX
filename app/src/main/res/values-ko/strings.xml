@@ -15,6 +15,8 @@
     <string name="hideBatteryPercentageSign_summary" formatted="false">숫자는 유지하고 % 기호만 숨깁니다</string>
     <string name="hideBatteryIcon_title">배터리 아이콘 숨기기</string>
     <string name="hideBatteryIcon_summary">배터리 아이콘을 숨깁니다. 충전기가 연결되었을 때는 충전 아이콘이 표시되며, 배터리 백분율 표시에는 영향을 주지 않습니다.</string>
+    <string name="hideWifiGenerationDigit_title">Wi-Fi 세대 숫자 숨기기</string>
+    <string name="hideWifiGenerationDigit_summary">Wi-Fi 아이콘 옆의 숫자(예: 5, 6, 7)를 숨기고 기본 Wi-Fi 아이콘을 표시합니다.</string>
     <string name="addBatteryLevelText_title">배터리 잔량 텍스트 표시</string>
     <string name="addBatteryLevelText_summary">아이콘 옆에 배터리 잔량을 텍스트로 표시합니다 (예: 96%)</string>
     <string name="hideBatteryLevelTextPercentageSign_title">백분율 기호 숨기기</string>
@@ -263,6 +265,8 @@
     <string name="disableLowBatteryDimming_summary" formatted="false">배터리가 5% 이하일 때 현재 화면 밝기 유지</string>
     <string name="allowLowBatteryFlashlight_title">배터리 부족 시 손전등 허용</string>
     <string name="allowLowBatteryFlashlight_summary" formatted="false">배터리 부족으로 자동으로 꺼지지 않고 1%까지 사용합니다. 과열 보호는 유지됩니다</string>
+    <string name="enableRealtimeBlur_title">실시간 패널 블러 (실험적)</string>
+    <string name="enableRealtimeBlur_summary">알림 및 빠른 설정 패널에서 실시간 블러를 시도합니다. ROM의 그래픽 지원이 필요하며 전력 소모 증가나 표시 오류가 발생할 수 있습니다. 변경 후 기기를 다시 시작하세요.</string>
     <string name="fixMyFilesNetworkStorage_title">내 파일 네트워크 저장소 이동 문제 수정</string>
     <string name="fixMyFilesNetworkStorage_summary">중국 ROM에서 국제판 내 파일을 사용할 때 네트워크 저장소를 누르면 Galaxy Store 업데이트 페이지로 이동하는 문제를 막습니다. 캐시된 최신 버전을 설치된 버전과 동일하게 유지합니다</string>
     <string name="force_stop_app">%1$s 강제 종료</string>
