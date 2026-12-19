@@ -271,4 +271,19 @@
     <string name="fixMyFilesNetworkStorage_summary">Для международной версии «Моих файлов» на китайской прошивке: не даёт «Сетевому хранилищу» перенаправлять на страницу обновления в Galaxy Store. Кэшированная последняя версия приравнивается к установленной</string>
     <string name="force_stop_app">Остановить %1$s</string>
     <string name="force_stop_success">%1$s остановлено</string>
+    <string name="smartConnectivity_title">Умное подключение</string>
+    <string name="smartConnectivity_summary">Скрывать индикатор мобильной сети при подключении к Wi-Fi с доступом в интернет. В быстрых настройках он остаётся видимым.</string>
+    <string name="customizeLockscreenStatusBar_title">Настроить строку состояния на экране блокировки</string>
+    <string name="customizeLockscreenStatusBar_summary">Выберите, какие элементы строки состояния скрывать на экране блокировки</string>
+    <string name="hideLockscreenCarrierName_title">Скрыть название оператора</string>
+    <string name="hideLockscreenNotificationIcons_title">Скрыть значки уведомлений</string>
+    <string name="hideLockscreenConnectivityIcons_title">Скрыть значки подключения</string>
+    <string name="hideLockscreenBatteryIcon_title">Скрыть значок батареи</string>
+    <string name="searchBarColors_title">Цвета строки поиска</string>
+    <string name="searchBarColors_summary">Настройка фона строки поиска Google на главном экране. После изменения принудительно остановите One UI Home.</string>
+    <string name="searchBarColor_title">Цвет фона (от чёрного к белому)</string>
+    <string name="searchBarTransparency_title">Прозрачность фона</string>
+    <string name="audioEraserQsTile_label">Ластик звука</string>
+    <string name="audioEraserQsTile_title">Добавить плитку «Ластик звука» в быстрые настройки</string>
+    <string name="audioEraserQsTile_summary">Делает «Ластик звука» доступным в редакторе быстрых настроек.</string>
 </resources>

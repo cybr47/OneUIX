@@ -271,4 +271,19 @@
     <string name="fixMyFilesNetworkStorage_summary">Pour la version internationale de Mes fichiers sur une ROM chinoise : empêche le stockage réseau de rediriger vers la page de mise à jour du Galaxy Store. La dernière version en cache est alignée sur la version installée</string>
     <string name="force_stop_app">Forcer l\'arrêt de %1$s</string>
     <string name="force_stop_success">%1$s arrêté de force</string>
+    <string name="smartConnectivity_title">Connectivité intelligente</string>
+    <string name="smartConnectivity_summary">Masque les barres de signal mobile lorsqu’un Wi-Fi avec accès à Internet est connecté. Elles restent visibles dans les Réglages rapides.</string>
+    <string name="customizeLockscreenStatusBar_title">Personnaliser la barre d’état de l’écran de verrouillage</string>
+    <string name="customizeLockscreenStatusBar_summary">Choisir individuellement les éléments de la barre d’état à masquer sur l’écran de verrouillage</string>
+    <string name="hideLockscreenCarrierName_title">Masquer le nom de l’opérateur</string>
+    <string name="hideLockscreenNotificationIcons_title">Masquer les icônes de notification</string>
+    <string name="hideLockscreenConnectivityIcons_title">Masquer les icônes de connectivité</string>
+    <string name="hideLockscreenBatteryIcon_title">Masquer l’icône de batterie</string>
+    <string name="searchBarColors_title">Couleurs de la barre de recherche</string>
+    <string name="searchBarColors_summary">Ajuste le fond de la barre de recherche Google de l’écran d’accueil. Forcez l’arrêt de One UI Home après une modification.</string>
+    <string name="searchBarColor_title">Couleur du fond (du noir au blanc)</string>
+    <string name="searchBarTransparency_title">Transparence du fond</string>
+    <string name="audioEraserQsTile_label">Effaceur audio</string>
+    <string name="audioEraserQsTile_title">Ajouter la vignette Effaceur audio aux Réglages rapides</string>
+    <string name="audioEraserQsTile_summary">Rend l’Effaceur audio disponible dans l’éditeur des Réglages rapides.</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fod_lockscreen">Écran de verrouillage</string>
+    <string name="fod_title">Masquer l’icône d’empreinte (FOD)</string>
+    <string name="fod_summary">Masque l’icône d’empreinte digitale de l’écran de verrouillage et ses indications. Le déverrouillage par empreinte reste disponible.</string>
+</resources>
