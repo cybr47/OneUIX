@@ -46,6 +46,8 @@ private val attachMethod: Method = Application::class.java.getDeclaredMethod("at
 private val attachLock = Any()
 private val pendingAttachActions = mutableListOf<Context.() -> Unit>()
 private var attachHookInstalled = false
+// The process's own base context, set once by Application.attach: it lives as long as the process.
+@SuppressLint("StaticFieldLeak")
 private var attachedBaseContext: Context? = null
 
 context(xposedModule: XposedModule)

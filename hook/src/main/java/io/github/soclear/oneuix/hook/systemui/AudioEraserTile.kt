@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+@SuppressLint("PrivateApi")
 object AudioEraserTile {
     private const val SERVICE_CLASS = "io.github.soclear.oneuix.AudioEraserTileService"
     private const val BANNER_PACKAGE = "com.android.systemui.samsung.quicksetting.ui.banner."
@@ -50,6 +52,20 @@ object AudioEraserTile {
         private val offModeClass = loader.loadClass(BANNER_PACKAGE + "AudioEraser\$Mode\$Off")
         @Volatile private var controller = WeakReference<Any>(null)
         @Volatile private var ready = false
+
+        // SystemUI's own kotlin.jvm.functions.Function0 returning Unit, built once on first use.
+        private val noOpCallback: Any by lazy {
+            val function0 = loader.loadClass("kotlin.jvm.functions.Function0")
+            val unit = loader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
+            Proxy.newProxyInstance(loader, arrayOf(function0)) { proxy, method, args ->
+                when (method.name) {
+                    "invoke" -> unit
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    else -> "OneUIX Audio Eraser action"
+                }
+            }
+        }
 
         private val refreshTiles = Runnable {
             val snapshot = synchronized(tiles) { tiles.toList() }
@@ -176,17 +192,7 @@ object AudioEraserTile {
                 safely {
                     val native = controller.get() ?: return@safely
                     if (!ready || !available(native)) return@safely
-                    val function0 = loader.loadClass("kotlin.jvm.functions.Function0")
-                    val unit = loader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
-                    val callback = Proxy.newProxyInstance(loader, arrayOf(function0)) { proxy, method, args ->
-                        when (method.name) {
-                            "invoke" -> unit
-                            "hashCode" -> System.identityHashCode(proxy)
-                            "equals" -> proxy === args?.firstOrNull()
-                            else -> "OneUIX Audio Eraser action"
-                        }
-                    }
-                    native.reflect.getNonNull<Any>(field).reflect.call("invoke", callback)
+                    native.reflect.getNonNull<Any>(field).reflect.call("invoke", noOpCallback)
                 }
             }
         }

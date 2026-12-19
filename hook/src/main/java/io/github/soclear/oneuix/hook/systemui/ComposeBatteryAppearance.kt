@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
+import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -14,6 +15,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** One UI 9's battery is drawn by Compose, not BatteryMeterView's legacy ImageView. */
+@SuppressLint("PrivateApi")
 internal object ComposeBatteryAppearance {
     private data class Label(
         val text: String,
@@ -57,6 +59,10 @@ internal object ComposeBatteryAppearance {
         val canvasField = classLoader.loadClass("androidx.compose.ui.graphics.AndroidCanvas")
             .getDeclaredField("internalCanvas").apply { isAccessible = true }
         val labels = Collections.synchronizedMap(WeakHashMap<Any, Label>())
+        // Few distinct sizes and colours occur (light/dark, a display size); bounded anyway.
+        val paints = Collections.synchronizedMap(object : LinkedHashMap<Long, Paint>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Paint>?) = size > 8
+        })
         var reportedFailure = false
         fun report(t: Throwable) {
             if (!reportedFailure) {
@@ -141,10 +147,15 @@ internal object ComposeBatteryAppearance {
                     if (fontSize !in 1f..512f || height !in 1..1024 || originalWidth !in 1..2048) {
                         return@intercept result
                     }
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        textSize = fontSize
-                        color = foreground
-                        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                    // A new layout state is built for every level or colour change; the paint for
+                    // a given size and colour is shared instead of being created each time.
+                    val paint = paints.getOrPut((fontSize.toRawBits().toLong() shl 32) or
+                        (foreground.toLong() and 0xffffffffL)) {
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            textSize = fontSize
+                            color = foreground
+                            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                        }
                     }
                     val text = StatusBarAppearance.batteryLabel(
                         level, charging, options.hideBatteryLevelTextPercentageSign,

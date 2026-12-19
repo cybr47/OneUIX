@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
+import android.annotation.SuppressLint
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -8,16 +9,17 @@ import android.view.animation.PathInterpolator
 import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.common.ONE_UI_VERSION
 import io.github.soclear.oneuix.hook.util.afterAttachTry
-import io.github.soclear.oneuix.hook.util.reflect
 import io.github.soclear.oneuix.hook.util.xlog
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Smoothly fades in lockscreen clock, widgets, Now Bar, complications, and bottom shortcuts
  * when closing the notification or Quick Settings panel on the lockscreen (SHADE_LOCKED -> KEYGUARD),
  * while leaving the native pull-down opening animation completely untouched.
  */
+@SuppressLint("PrivateApi")
 object LockscreenShadeCloseFade {
     private const val STATUS_BAR_KEYGUARD = 1
     private const val STATUS_BAR_SHADE_LOCKED = 2
@@ -49,6 +51,47 @@ object LockscreenShadeCloseFade {
     @Volatile
     private var fadeHandles: FadeHandles? = null
 
+    @Volatile
+    private var reportedFailure = false
+
+    @Volatile
+    private var handlesUnavailable = false
+
+    private fun XposedModule.reportOnce(t: Throwable) {
+        if (!reportedFailure) {
+            reportedFailure = true
+            xlog(t)
+        }
+    }
+
+    // Fields and methods read on objects whose class is only known at run time. Looked up once
+    // per class instead of on every animation frame.
+    private val members = ConcurrentHashMap<Pair<Class<*>, String>, Any>()
+    private val missing = Any()
+
+    private fun field(owner: Any, name: String): Field? {
+        val member = members.getOrPut(owner.javaClass to name) {
+            generateSequence<Class<*>>(owner.javaClass) { it.superclass }
+                .firstNotNullOfOrNull { runCatching { it.getDeclaredField(name) }.getOrNull() }
+                ?.apply { isAccessible = true } ?: missing
+        }
+        return member as? Field
+    }
+
+    private fun method(owner: Any, name: String): Method? {
+        val member = members.getOrPut(owner.javaClass to "$name()") {
+            generateSequence<Class<*>>(owner.javaClass) { it.superclass }
+                .firstNotNullOfOrNull { runCatching { it.getDeclaredMethod(name) }.getOrNull() }
+                ?.apply { isAccessible = true } ?: missing
+        }
+        return member as? Method
+    }
+
+    private fun fractionToShade(handles: FadeHandles, npvc: Any): Float {
+        val controller = handles.lstcField?.get(npvc) ?: return 0f
+        return field(controller, "fractionToShade")?.getFloat(controller) ?: 0f
+    }
+
     context(module: XposedModule)
     fun install() = afterAttachTry(ONE_UI_VERSION >= 90000) {
         val loader = classLoader
@@ -71,8 +114,12 @@ object LockscreenShadeCloseFade {
 
         fun ensureFadeHandles(): FadeHandles? {
             fadeHandles?.let { return it }
+            // Firmware without these members keeps the native animation; do not retry on every
+            // shade transition.
+            if (handlesUnavailable) return null
             return synchronized(this) {
                 fadeHandles?.let { return@synchronized it }
+                if (handlesUnavailable) return@synchronized null
                 runCatching {
                     val fwWrapperClass = classLoader.loadClass(
                         "com.android.systemui.facewidget.plugin.FaceWidgetContainerWrapper"
@@ -163,11 +210,14 @@ object LockscreenShadeCloseFade {
                         setBottomAreaVisibilityMethod = setBottomAreaVisibilityMethod,
                         provideComplicationMethod = provideComplicationMethod,
                     ).also { fadeHandles = it }
-                }.onFailure { xlog(it) }.getOrNull()
+                }.onFailure {
+                    handlesUnavailable = true
+                    xlog(it)
+                }.getOrNull()
             }
         }
 
-        fun applyFadeAlpha(handles: FadeHandles, npvc: Any, alpha: Float) {
+        fun applyFadeAlpha(handles: FadeHandles, npvc: Any, alpha: Float): Boolean =
             runCatching {
                 val statusBase = handles.keyguardStatusBaseField.get(npvc)
                 if (statusBase != null) {
@@ -183,8 +233,7 @@ object LockscreenShadeCloseFade {
                         comp.alpha = alpha
                     }
                 }
-            }.onFailure { xlog(it) }
-        }
+            }.onFailure { module.reportOnce(it) }.isSuccess
 
         fun cancelFadeAnimator() {
             activeFadeAlpha = -1f
@@ -212,10 +261,14 @@ object LockscreenShadeCloseFade {
                 val isDozing = handles.dozingField.getBoolean(npvc)
                 val isOcclusionRunning = handles.occlusionRunningField?.getBoolean(npvc) ?: false
                 val keyguardFadingAway = runCatching {
-                    handles.keyguardStateControllerField?.get(npvc)?.reflect?.getAs<Boolean>("mKeyguardFadingAway")
+                    handles.keyguardStateControllerField?.get(npvc)?.let { controller ->
+                        field(controller, "mKeyguardFadingAway")?.getBoolean(controller)
+                    }
                 }.getOrNull() ?: false
                 val goingToFullShade = runCatching {
-                    handles.statusBarStateControllerField?.get(npvc)?.reflect?.callAs<Boolean>("goingToFullShade")
+                    handles.statusBarStateControllerField?.get(npvc)?.let { controller ->
+                        method(controller, "goingToFullShade")?.invoke(controller) as? Boolean
+                    }
                 }.getOrNull() ?: false
 
                 if (!isDozing && !isOcclusionRunning && !keyguardFadingAway && !goingToFullShade) {
@@ -236,9 +289,7 @@ object LockscreenShadeCloseFade {
                         addUpdateListener { anim ->
                             val currentBarState = barStateField.getInt(npvc)
                             val currentlyDozing = handles.dozingField.getBoolean(npvc)
-                            val fractionToShade = runCatching {
-                                handles.lstcField?.get(npvc)?.reflect?.getAs<Float>("fractionToShade")
-                            }.getOrNull() ?: 0f
+                            val fractionToShade = runCatching { fractionToShade(handles, npvc) }.getOrDefault(0f)
 
                             if (currentBarState != STATUS_BAR_KEYGUARD || currentlyDozing || fractionToShade > 0f) {
                                 activeFadeAlpha = -1f
@@ -248,7 +299,9 @@ object LockscreenShadeCloseFade {
 
                             val value = anim.animatedValue as Float
                             activeFadeAlpha = value
-                            applyFadeAlpha(handles, npvc, value)
+                            // A failure would repeat on every frame: stop and let onAnimationEnd
+                            // restore full opacity.
+                            if (!applyFadeAlpha(handles, npvc, value)) anim.cancel()
                         }
                         addListener(object : AnimatorListenerAdapter() {
                             override fun onAnimationEnd(animation: Animator) {
@@ -259,9 +312,7 @@ object LockscreenShadeCloseFade {
                                 }
                                 val currentBarState = barStateField.getInt(npvc)
                                 val currentlyDozing = handles.dozingField.getBoolean(npvc)
-                                val fractionToShade = runCatching {
-                                    handles.lstcField?.get(npvc)?.reflect?.getAs<Float>("fractionToShade")
-                                }.getOrNull() ?: 0f
+                                val fractionToShade = runCatching { fractionToShade(handles, npvc) }.getOrDefault(0f)
 
                                 if (currentBarState == STATUS_BAR_KEYGUARD && !currentlyDozing && fractionToShade == 0f) {
                                     applyFadeAlpha(handles, npvc, 1f)

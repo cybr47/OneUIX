@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.fod
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+@SuppressLint("PrivateApi")
 object FodSystemUi {
     context(module: XposedModule)
     fun install(initial: FodConfig) = afterAttachTry(ONE_UI_VERSION >= 90000) {

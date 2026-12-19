@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.hook.util.xlog
 import java.lang.ref.WeakReference
 
+@SuppressLint("PrivateApi")
 internal object KeyguardStartup {
     private val main = Handler(Looper.getMainLooper())
     private var pending: KeyguardStartupTasks? = null
@@ -32,7 +34,12 @@ internal object KeyguardStartup {
             reportFailure = { xlog(it) },
         ).also { queue ->
             pending = queue
-            runCatching { observeFirstFrame(classLoader, queue) }.onFailure { xlog(it) }
+            runCatching { observeFirstFrame(classLoader, queue) }.onFailure {
+                xlog(it)
+                // Without the first-frame signal the queued work would never run. Fall back to
+                // running it, one task per idle main loop, as on firmware before this gate.
+                queue.onKeyguardFrameCommitted()
+            }
         }
         tasks.enqueue(task)
     }
