@@ -43,13 +43,49 @@ val Context.longVersionCode get() = packageManager.getPackageInfo(packageName, 0
 
 @SuppressLint("DiscouragedPrivateApi")
 private val attachMethod: Method = Application::class.java.getDeclaredMethod("attach", Context::class.java)
+private val attachLock = Any()
+private val pendingAttachActions = mutableListOf<Context.() -> Unit>()
+private var attachHookInstalled = false
+// The process's own base context, set once by Application.attach: it lives as long as the process.
+@SuppressLint("StaticFieldLeak")
+private var attachedBaseContext: Context? = null
 
 context(xposedModule: XposedModule)
 fun afterAttach(action: Context.() -> Unit) {
-    xposedModule.hook(attachMethod).intercept { chain ->
-        val result = chain.proceed()
-        action(chain.args[0] as Context)
-        result
+    var shouldInstallHook = false
+    val context = synchronized(attachLock) {
+        attachedBaseContext ?: run {
+            pendingAttachActions.add(action)
+            if (!attachHookInstalled) {
+                attachHookInstalled = true
+                shouldInstallHook = true
+            }
+            null
+        }
+    }
+    if (context != null) {
+        action(context)
+        return
+    }
+    if (shouldInstallHook) {
+        xposedModule.hook(attachMethod).intercept { chain ->
+            val result = chain.proceed()
+            val attached = chain.args.firstOrNull() as? Context
+            if (attached != null) {
+                val actions = synchronized(attachLock) {
+                    if (attachedBaseContext == null) {
+                        attachedBaseContext = attached
+                        pendingAttachActions.toList().also { pendingAttachActions.clear() }
+                    } else {
+                        emptyList()
+                    }
+                }
+                actions.forEach { callback ->
+                    runCatching { callback(attached) }.onFailure { xlog(it) }
+                }
+            }
+            result
+        }
     }
 }
 

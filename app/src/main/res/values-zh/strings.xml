@@ -15,6 +15,10 @@
     <string name="hideBatteryPercentageSign_summary" formatted="false">仅去掉百分号，保留数字</string>
     <string name="hideBatteryIcon_title">隐藏电池图标</string>
     <string name="hideBatteryIcon_summary">隐藏电池图标，插入电源时显示充电图标。不影响电池百分比</string>
+    <string name="hideWifiGenerationDigit_title">隐藏 Wi-Fi 代数数字</string>
+    <string name="hideWifiGenerationDigit_summary">隐藏 Wi-Fi 图标旁的数字（如 5、6、7），显示普通 Wi-Fi 图标。</string>
+    <string name="smartConnectivity_title">智能连接</string>
+    <string name="smartConnectivity_summary">连接可访问互联网的 Wi-Fi 时隐藏状态栏中的移动网络信号图标，在快捷设置中仍然显示。</string>
     <string name="addBatteryLevelText_title">显示电量文字</string>
     <string name="addBatteryLevelText_summary">在电池图标旁显示电量文字，如 96%</string>
     <string name="hideBatteryLevelTextPercentageSign_title">隐藏百分号</string>
@@ -263,8 +267,23 @@
     <string name="disableLowBatteryDimming_summary" formatted="false">电量不高于 5% 时保持当前屏幕亮度</string>
     <string name="allowLowBatteryFlashlight_title">允许低电量使用手电筒</string>
     <string name="allowLowBatteryFlashlight_summary" formatted="false">电量低至 1% 时仍可使用，不因低电量自动关闭；保留过热保护</string>
+    <string name="enableRealtimeBlur_title">面板实时模糊（实验性）</string>
+    <string name="enableRealtimeBlur_summary">尝试为通知栏和快捷面板开启实时模糊。需要 ROM 底层图形支持，可能增加功耗或出现显示异常。修改后请重启设备。</string>
     <string name="fixMyFilesNetworkStorage_title">修复我的文件网络存储跳转</string>
     <string name="fixMyFilesNetworkStorage_summary">适用于国行系统上使用国际版“我的文件”：点击网络存储时不再跳转到应用商店更新页面。让缓存的最新版本与已安装版本保持一致</string>
     <string name="force_stop_app">强行停止 %1$s</string>
     <string name="force_stop_success">已强行停止 %1$s</string>
+    <string name="customizeLockscreenStatusBar_title">自定义锁屏状态栏</string>
+    <string name="customizeLockscreenStatusBar_summary">分别选择要在锁屏状态栏中隐藏的项目</string>
+    <string name="hideLockscreenCarrierName_title">隐藏运营商名称</string>
+    <string name="hideLockscreenNotificationIcons_title">隐藏通知图标</string>
+    <string name="hideLockscreenConnectivityIcons_title">隐藏连接图标</string>
+    <string name="hideLockscreenBatteryIcon_title">隐藏电池图标</string>
+    <string name="searchBarColors_title">搜索栏颜色</string>
+    <string name="searchBarColors_summary">调整主屏幕 Google 搜索栏的背景。修改后请强制停止 One UI Home。</string>
+    <string name="searchBarColor_title">背景颜色（从黑到白）</string>
+    <string name="searchBarTransparency_title">背景透明度</string>
+    <string name="audioEraserQsTile_label">音频橡皮擦</string>
+    <string name="audioEraserQsTile_title">添加音频橡皮擦快捷开关</string>
+    <string name="audioEraserQsTile_summary">使音频橡皮擦可在快捷面板编辑器中添加。</string>
 </resources>

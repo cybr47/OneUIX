@@ -161,6 +161,7 @@ fun DetailPaneAndroid(
         )
     }
 }
+
 sealed interface AndroidEvent {
     @JvmInline
     value class DisablePinVerifyPer72h(val value: Boolean) : AndroidEvent
@@ -195,6 +196,7 @@ sealed interface AndroidEvent {
     @JvmInline
     value class RemoveAasaInstallRestriction(val value: Boolean) : AndroidEvent
 }
+
 fun SettingViewModel.onAndroidEvent(event: AndroidEvent) {
     updateData { preference ->
         when (event) {

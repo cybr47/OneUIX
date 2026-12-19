@@ -15,6 +15,8 @@
     <string name="hideBatteryPercentageSign_summary" formatted="false">숫자는 유지하고 % 기호만 숨깁니다</string>
     <string name="hideBatteryIcon_title">배터리 아이콘 숨기기</string>
     <string name="hideBatteryIcon_summary">배터리 아이콘을 숨깁니다. 충전기가 연결되었을 때는 충전 아이콘이 표시되며, 배터리 백분율 표시에는 영향을 주지 않습니다.</string>
+    <string name="hideWifiGenerationDigit_title">Wi-Fi 세대 숫자 숨기기</string>
+    <string name="hideWifiGenerationDigit_summary">Wi-Fi 아이콘 옆의 숫자(예: 5, 6, 7)를 숨기고 기본 Wi-Fi 아이콘을 표시합니다.</string>
     <string name="addBatteryLevelText_title">배터리 잔량 텍스트 표시</string>
     <string name="addBatteryLevelText_summary">아이콘 옆에 배터리 잔량을 텍스트로 표시합니다 (예: 96%)</string>
     <string name="hideBatteryLevelTextPercentageSign_title">백분율 기호 숨기기</string>
@@ -263,8 +265,25 @@
     <string name="disableLowBatteryDimming_summary" formatted="false">배터리가 5% 이하일 때 현재 화면 밝기 유지</string>
     <string name="allowLowBatteryFlashlight_title">배터리 부족 시 손전등 허용</string>
     <string name="allowLowBatteryFlashlight_summary" formatted="false">배터리 부족으로 자동으로 꺼지지 않고 1%까지 사용합니다. 과열 보호는 유지됩니다</string>
+    <string name="enableRealtimeBlur_title">실시간 패널 블러 (실험적)</string>
+    <string name="enableRealtimeBlur_summary">알림 및 빠른 설정 패널에서 실시간 블러를 시도합니다. ROM의 그래픽 지원이 필요하며 전력 소모 증가나 표시 오류가 발생할 수 있습니다. 변경 후 기기를 다시 시작하세요.</string>
     <string name="fixMyFilesNetworkStorage_title">내 파일 네트워크 저장소 이동 문제 수정</string>
     <string name="fixMyFilesNetworkStorage_summary">중국 ROM에서 국제판 내 파일을 사용할 때 네트워크 저장소를 누르면 Galaxy Store 업데이트 페이지로 이동하는 문제를 막습니다. 캐시된 최신 버전을 설치된 버전과 동일하게 유지합니다</string>
     <string name="force_stop_app">%1$s 강제 종료</string>
     <string name="force_stop_success">%1$s 강제 종료됨</string>
+    <string name="smartConnectivity_title">스마트 연결</string>
+    <string name="smartConnectivity_summary">인터넷에 연결된 Wi-Fi를 사용 중이면 모바일 신호 막대를 숨깁니다. 빠른 설정에서는 계속 표시됩니다.</string>
+    <string name="customizeLockscreenStatusBar_title">잠금화면 상태 표시줄 사용자 지정</string>
+    <string name="customizeLockscreenStatusBar_summary">잠금화면 상태 표시줄에서 숨길 항목을 개별적으로 선택합니다</string>
+    <string name="hideLockscreenCarrierName_title">통신사 이름 숨기기</string>
+    <string name="hideLockscreenNotificationIcons_title">알림 아이콘 숨기기</string>
+    <string name="hideLockscreenConnectivityIcons_title">연결 아이콘 숨기기</string>
+    <string name="hideLockscreenBatteryIcon_title">배터리 아이콘 숨기기</string>
+    <string name="searchBarColors_title">검색창 색상</string>
+    <string name="searchBarColors_summary">홈 화면 Google 검색창의 배경을 조정합니다. 변경 후 One UI Home을 강제 종료하세요.</string>
+    <string name="searchBarColor_title">배경 색상 (검정에서 흰색)</string>
+    <string name="searchBarTransparency_title">배경 투명도</string>
+    <string name="audioEraserQsTile_label">오디오 지우개</string>
+    <string name="audioEraserQsTile_title">오디오 지우개 빠른 설정 버튼 추가</string>
+    <string name="audioEraserQsTile_summary">빠른 설정 편집기에서 오디오 지우개를 추가할 수 있게 합니다.</string>
 </resources>
