@@ -496,17 +496,16 @@ object Launcher {
         } catch (t: Throwable) {
             xlog(t)
         }
-        // The bar is also searched for in the launcher's view tree each time the launcher resumes:
-        // this finds it even when no hook on it fires.
+        // Fallback for a bar no hook above reached: while none is styled, the launcher's view tree
+        // is searched once after it resumes and draws. Once a bar is tracked this costs nothing;
+        // there are no timers and no repeated searches.
         try {
             val activity = param.classLoader.loadClass("com.sec.android.app.launcher.Launcher")
             xposedModule.hook(activity.getDeclaredMethod("onResume")).intercept { chain ->
                 val result = chain.proceed()
-                val root = (chain.thisObject as? android.app.Activity)?.window?.decorView
-                if (root != null) {
-                    listOf(300L, 2000L, 5000L, 10000L).forEach { delay ->
-                        root.postDelayed({ runCatching { style.discover(root) } }, delay)
-                    }
+                if (!style.hasBars) {
+                    val root = (chain.thisObject as? android.app.Activity)?.window?.decorView
+                    root?.post { if (!style.hasBars) runCatching { style.discover(root) } }
                 }
                 result
             }

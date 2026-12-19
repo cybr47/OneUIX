@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ImageView
+import io.github.soclear.oneuix.common.SearchBarColors
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.Collections
@@ -24,22 +26,20 @@ import kotlin.math.roundToInt
  * (QSBBlurBackground) and a dim layer (QSBDimBackground). The Google logo, microphone and Lens
  * icons are the widget's own views.
  *
- * The bar is found when it attaches to a window and its state is checked before each draw, because
- * the launcher re-applies its own look; values are only written when they differ. The view's alpha
+ * The bar is found when it attaches to a window. Its layers and icons are looked up again only after
+ * a layout pass of its window; before each draw only those cached views are checked, because the
+ * launcher re-applies its own look, and values are only written when they differ. The view's alpha
  * is never changed. The launcher's blur is kept: the colour is drawn over it as a foreground of the
  * blur image, so the bar looks like tinted frosted glass. Without a blur image the colour fills the
  * bar's background.
  */
+@SuppressLint("DiscouragedApi")
 internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
-    private val fill: Int
-    private val fullyTransparent = transparency >= 0.99f
-    private val gray: Int
-
-    init {
-        gray = (colorLevel.coerceIn(0f, 1f) * 255f).roundToInt()
-        val alpha = ((1f - transparency.coerceIn(0f, 1f)) * 255f).roundToInt()
-        fill = Color.argb(alpha, gray, gray, gray)
-    }
+    // Validated once: out-of-range or non-numeric values from an edited backup cannot reach a view.
+    private val colors = SearchBarColors(colorLevel, transparency)
+    private val fill: Int = colors.fill
+    private val fullyTransparent = colors.fullyTransparent
+    private val gray: Int = colors.gray
 
     // Identity only: a value referring to the view or drawable would keep it alive forever.
     private val tracked = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
@@ -49,7 +49,7 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
     private val darkIcons = PorterDuffColorFilter(0xFF202124.toInt(), PorterDuff.Mode.SRC_IN)
 
     /** A light, mostly opaque bar needs dark icons; anything else keeps the launcher's own. */
-    private val lightBar = gray >= 128 && Color.alpha(fill) >= 128
+    private val lightBar = colors.light
 
     // Samsung's real-time blur accessors on View (hidden API); absent on other firmware.
     private val getBlur: Method? by lazy { semMethod("semGetBlurInfo", 0) }
@@ -58,6 +58,9 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
     fun track(bar: View) {
         if (tracked.add(bar)) Bar(bar)
     }
+
+    /** Whether a bar is styled already, so the fallback search of the whole window can be skipped. */
+    val hasBars: Boolean get() = tracked.isNotEmpty()
 
     /**
      * Finds bars in a window's view tree. Run when the launcher resumes, it does not depend on any
@@ -83,9 +86,15 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
         track(container)
     }
 
-    private inner class Bar(view: View) : ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+    private inner class Bar(view: View) :
+        ViewTreeObserver.OnPreDrawListener,
+        ViewTreeObserver.OnGlobalLayoutListener,
+        View.OnAttachStateChangeListener {
         private val view = WeakReference(view)
         private var observer: ViewTreeObserver? = null
+        private var dirty = true
+        private var layers = emptyList<WeakReference<View>>()
+        private var icons = emptyList<WeakReference<ImageView>>()
 
         init {
             view.addOnAttachStateChangeListener(this)
@@ -93,23 +102,43 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
         }
 
         override fun onViewAttachedToWindow(v: View) {
-            if (observer == null) observer = v.viewTreeObserver.also { it.addOnPreDrawListener(this) }
+            if (observer == null) observer = v.viewTreeObserver.also {
+                it.addOnPreDrawListener(this)
+                it.addOnGlobalLayoutListener(this)
+            }
+            dirty = true
         }
 
         override fun onViewDetachedFromWindow(v: View) {
-            observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+            observer?.takeIf { it.isAlive }?.let {
+                it.removeOnPreDrawListener(this)
+                it.removeOnGlobalLayoutListener(this)
+            }
             observer = null
+            layers = emptyList()
+            icons = emptyList()
+        }
+
+        override fun onGlobalLayout() {
+            // Layers are added and widget icons rebuilt through layout.
+            dirty = true
         }
 
         override fun onPreDraw(): Boolean {
             val bar = view.get() ?: return true
-            if (bar.width > 0 && bar.height > 0) runCatching { restyle(bar) }
+            if (bar.width > 0 && bar.height > 0) runCatching {
+                if (dirty) {
+                    dirty = false
+                    layers = layers(bar).map(::WeakReference)
+                    icons = rightIcons(bar).map(::WeakReference)
+                }
+                restyle(bar, layers.mapNotNull { it.get() }, icons.mapNotNull { it.get() })
+            }
             return true
         }
     }
 
-    private fun restyle(bar: View) {
-        val layers = layers(bar)
+    private fun restyle(bar: View, layers: List<View>, icons: List<ImageView>) {
         val blur = layers.firstOrNull { it.javaClass.name.endsWith("QSBBlurBackground") } as? ImageView
         // The launcher's blurred wallpaper is kept when it has an image; the colour is then drawn
         // over it. Without it the colour fills the bar.
@@ -153,7 +182,13 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
 
         // 4. Microphone and Lens icons (right half of the widget) follow the colour: dark on a
         // light bar. The Google logo on the left keeps its own colours.
-        tintIcons(bar)
+        icons.forEach { icon ->
+            if (lightBar) {
+                if (icon.colorFilter !== darkIcons) icon.colorFilter = darkIcons
+            } else if (icon.colorFilter === darkIcons) {
+                icon.clearColorFilter()
+            }
+        }
     }
 
     private fun hasRealtimeBlur(view: View): Boolean =
@@ -167,27 +202,24 @@ internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
             prepared.add(this)
         }
 
-    private fun tintIcons(bar: View) {
-        val host = findByName(bar, "QSBAppWidgetHostView", 0) ?: return
+    /** Image views in the right half of the Google widget: the microphone and Lens icons. */
+    private fun rightIcons(bar: View): List<ImageView> {
+        val host = findByName(bar, "QSBAppWidgetHostView", 0) ?: return emptyList()
         val barLocation = IntArray(2)
         bar.getLocationInWindow(barLocation)
         val location = IntArray(2)
+        val found = mutableListOf<ImageView>()
         fun walk(view: View, depth: Int) {
             if (view is ImageView) {
                 view.getLocationInWindow(location)
                 val centerX = location[0] - barLocation[0] + view.width / 2
-                if (centerX > bar.width / 2) {
-                    if (lightBar) {
-                        if (view.colorFilter !== darkIcons) view.colorFilter = darkIcons
-                    } else if (view.colorFilter === darkIcons) {
-                        view.clearColorFilter()
-                    }
-                }
+                if (centerX > bar.width / 2) found += view
             } else if (view is ViewGroup && depth < 6) {
                 for (index in 0 until view.childCount) walk(view.getChildAt(index), depth + 1)
             }
         }
         walk(host, 0)
+        return found
     }
 
     /** The blur and dim layers live a few levels down, next to the widget host view. */
