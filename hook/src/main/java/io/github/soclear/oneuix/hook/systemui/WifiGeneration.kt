@@ -1,5 +1,6 @@
 package io.github.soclear.oneuix.hook.systemui
 
+import android.annotation.SuppressLint
 import io.github.libxposed.api.XposedModule
 import io.github.soclear.oneuix.hook.util.afterAttachTry
 
@@ -11,6 +12,7 @@ import io.github.soclear.oneuix.hook.util.afterAttachTry
  * created, so Samsung's own code then picks the plain Wi-Fi icon with all its usual behaviour
  * (signal levels, activity arrows, exclamation mark).
  */
+@SuppressLint("PrivateApi")
 internal object WifiGeneration {
     context(module: XposedModule)
     fun hideDigit() = afterAttachTry {
@@ -21,12 +23,20 @@ internal object WifiGeneration {
         check(typeField.type == typeClass)
         @Suppress("UNCHECKED_CAST")
         val none = java.lang.Enum.valueOf(typeClass as Class<out Enum<*>>, "NONE")
-        // Both constructors: the full one and Kotlin's default-argument bridge.
+        // The type is passed to the constructor: replace that argument, so the model is built with
+        // NONE and no final field is written afterwards. Kotlin's default-argument bridge takes the
+        // same parameter. Only a constructor without it falls back to the field.
         active.declaredConstructors.forEach { constructor ->
+            val index = constructor.parameterTypes.indexOf(typeClass)
             module.hook(constructor).intercept { chain ->
+                if (index >= 0 && chain.args[index] !== none) {
+                    val args = chain.args.toTypedArray()
+                    args[index] = none
+                    return@intercept chain.proceed(args)
+                }
                 val result = chain.proceed()
                 val model = chain.thisObject
-                if (model != null && typeField.get(model) !== none) typeField.set(model, none)
+                if (index < 0 && model != null && typeField.get(model) !== none) typeField.set(model, none)
                 result
             }
         }
