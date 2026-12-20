@@ -181,6 +181,10 @@ class Main : XposedModule() {
                     Launcher.hideHomePageIndicator()
                 }
 
+                if (preference.other.removeDiyHomeBottomLimit) {
+                    Launcher.removeDiyHomeBottomLimit()
+                }
+
                 if (preference.other.searchBarColorsEnabled) {
                     Launcher.modifyHomeSearchBar(
                         colorLevel = preference.other.searchBarColorLevel,

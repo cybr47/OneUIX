@@ -490,6 +490,14 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun removeDiyHomeBottomLimit() {
+        if (param.packageName != Package.LAUNCHER) return
+        // DIY Home's layout classes exist only in HomeUp's APK.
+        val limit = DiyHomeBottomLimit()
+        HomeUpLoaders.onLoader { limit.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
     fun hideAppsSearchBar() {
         try {
             xposedModule.hook(
