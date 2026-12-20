@@ -191,6 +191,8 @@
     <string name="setCustomCarrierName_title">Définir le nom de l\'opérateur personnalisé</string>
     <string name="hideLockscreenStatusBar_title">Masquer la barre d\'état sur l\'écran de verrouillage</string>
     <string name="hideAppsSearchBar_title">Masquer la barre de recherche sur l\'écran des applications</string>
+    <string name="hideHomePageIndicator_title">Masquer l\'indicateur de page de l\'écran d\'accueil</string>
+    <string name="hideHomePageIndicator_summary">Supprime les points de page de l\'écran d\'accueil et laisse les icônes utiliser leur espace lorsqu\'aucune barre de recherche n\'est affichée. Fonctionne aussi avec l\'accueil DIY de HomeUp. Masque le bouton Finder de l\'indicateur.</string>
     <string name="removeShortcutBadge_title">Supprimer le badge en bas à droite du raccourci</string>
     <string name="removeShortcutBadge_summary">Supprimer le badge de l\'application d\'origine situé dans le coin inférieur droit des icônes de raccourci de l\'écran d\'accueil</string>
     <string name="watchPairing_connectionMode_title">Mode de connexion de la montre</string>

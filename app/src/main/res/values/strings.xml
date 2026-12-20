@@ -199,6 +199,8 @@
     <string name="hideLockscreenConnectivityIcons_title">Hide connectivity icons</string>
     <string name="hideLockscreenBatteryIcon_title">Hide battery icon</string>
     <string name="hideAppsSearchBar_title">Hide search bar on app screen</string>
+    <string name="hideHomePageIndicator_title">Hide Home screen page indicator</string>
+    <string name="hideHomePageIndicator_summary">Removes the page dots on the Home screen and lets the icons use their space when no search bar is shown. Also works with HomeUp\'s DIY Home. Hides the Finder button in the indicator.</string>
     <string name="searchBarColors_title">Search bar colors</string>
     <string name="searchBarColors_summary">Adjust the home-screen Google search bar background. Force stop One UI Home after changing.</string>
     <string name="searchBarColor_title">Background color (black to white)</string>
