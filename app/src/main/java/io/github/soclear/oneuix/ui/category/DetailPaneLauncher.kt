@@ -63,6 +63,13 @@ fun DetailPaneLauncher(
             onCheckedChange = { onEvent(LauncherEvent.HideAppsSearchBar(it)) }
         )
         SwitchItem(
+            icon = ImageVector.vectorResource(id = R.drawable.block),
+            title = stringResource(id = R.string.hideHomePageIndicator_title),
+            summary = stringResource(id = R.string.hideHomePageIndicator_summary),
+            checked = uiState.hideHomePageIndicator,
+            onCheckedChange = { onEvent(LauncherEvent.HideHomePageIndicator(it)) }
+        )
+        SwitchItem(
             icon = ImageVector.vectorResource(id = R.drawable.apps),
             title = stringResource(id = R.string.searchBarColors_title),
             summary = stringResource(id = R.string.searchBarColors_summary),
@@ -162,6 +169,9 @@ sealed interface LauncherEvent {
     value class HideAppsSearchBar(val value: Boolean) : LauncherEvent
 
     @JvmInline
+    value class HideHomePageIndicator(val value: Boolean) : LauncherEvent
+
+    @JvmInline
     value class SearchBarColorsEnabled(val value: Boolean) : LauncherEvent
 
     @JvmInline
@@ -185,6 +195,7 @@ fun SettingViewModel.onLauncherEvent(event: LauncherEvent) {
             is LauncherEvent.RecentsGridThreeRows -> preference.other.copy(recentsGridThreeRows = event.value)
             is LauncherEvent.HideRecentsCloseAllButton -> preference.other.copy(hideRecentsCloseAllButton = event.value)
             is LauncherEvent.HideAppsSearchBar -> preference.other.copy(hideAppsSearchBar = event.value)
+            is LauncherEvent.HideHomePageIndicator -> preference.other.copy(hideHomePageIndicator = event.value)
             is LauncherEvent.SearchBarColorsEnabled -> preference.other.copy(searchBarColorsEnabled = event.value)
             is LauncherEvent.SearchBarColorLevel -> preference.other.copy(searchBarColorLevel = event.value)
             is LauncherEvent.SearchBarTransparency -> preference.other.copy(searchBarBackgroundTransparency = event.value)

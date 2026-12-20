@@ -172,3 +172,57 @@ therefore runs a *second, independent copy* of the search bar classes.
 - Exact method to paint after: `QSBHostViewContainer.updateBackgroundInfo`, `applyCapturedBlur`, or
   `QSBContainer.requestBackgroundBlurUpdate`. Confirm the last writer on a device.
 - How `Widget.RemoveBlur` and `BgBlur.disable-all` change which QSB layers are visible.
+
+## 8. Implementation in OneUIX
+
+### HomeUp class loader (`hook/.../launcher/HomeUpLoaders.kt`)
+
+`HomeUpLoaders.onLoader { loader -> ... }` hooks the launcher's
+`com.honeyspace.common.plugin.PluginContextWrapper(base, homeAppContext, classLoader)` constructor
+once. When `base` belongs to `com.samsung.android.app.homestar`, the loader is handed to every
+registered feature, once per loader (a weak set). A loader seen before a feature registers is handed
+over at registration. Nothing runs until the launcher loads HomeUp.
+
+### Search bar colors (`HomeSearchBarStyle.kt`)
+
+Installed on the launcher's loader and, through `HomeUpLoaders`, on HomeUp's. Each hook runs after
+the original method has finished:
+
+| Hook | Effect |
+|---|---|
+| `QSBHostViewContainer.updateBorder(float)` (end of `updateBlur`) | The blur layer's foreground becomes the coloured pill at the launcher's radius (with an outline when fully transparent). |
+| `QSBDimBackground.updateColor(boolean, boolean, Integer)` | Dim layer transparent. |
+| `QSBHostViewContainer.onLayoutAppWidget()` (light bars only) | Microphone and Lens icons dark. |
+
+Removed from the earlier version:
+- class-name suffix matching;
+- the `trackStandalone` container tracking;
+- the per-frame pre-draw restyle;
+- the `Launcher.onResume` window search.
+
+### Hide Home screen page indicator (`HomePageIndicator.kt`, new setting)
+
+Installed on both loaders.
+
+- **Space:** every `*CellLayoutInfo.getPageIndicatorHeightResource()` and
+  `getPageIndicatorBottomPaddingResource()` returns -1. `CellLayoutInfoImpl.getFractionValue` maps -1
+  to 0, so `getBottomPadding` no longer reserves the indicator strip and the grid grows down to the
+  dock. With the Google or Finder bar enabled, that area is the bar's height instead and does not
+  change.
+- **Indicator:** `PageIndicatorView.setViewModelAssigner` marks the indicator when its view model is
+  `WorkspacePageIndicatorViewModel` (standard home) or `FreeGridPageIndicatorViewModel` (DIY Home).
+  The Apps screen indicator is not touched. A marked indicator is kept invisible:
+  - `setAlpha` is held at 0;
+  - when `onVisibilityChanged` reports it visible, it is set back to INVISIBLE on the next frame;
+  - its descendants are hidden from accessibility.
+- **Known limits (static analysis):**
+  - the Finder button that can sit inside the indicator is hidden with it;
+  - Flip's extra indicator padding (`getAdditionalIndicatorBottomPadding`) is not removed;
+  - edit mode scaling uses separate layout-style values and may still leave room for the indicator.
+
+### Device checks still required
+
+| Area | Checks |
+|---|---|
+| Search bar | Standard home and DIY Home. Light and dark wallpaper. Captured and real-time blur. Transparency 0 / 50 / 100 %. Wallpaper change. Dark mode switch. HomeUp update while the launcher runs. |
+| Page indicator | Standard home and DIY Home with no search bar: icons fill the old strip. With the Google bar, the Finder bar, or both: no change. Apps screen indicator still shown. Page edit mode. Rotation on tablets and foldables. |
