@@ -15,7 +15,7 @@ import java.util.WeakHashMap
  * SDK packages with the launcher. HomeUp ships its own copies of `com.honeyspace.ui.common.*` (search
  * bar, page indicator, cell layout info, ...), so a hook on the launcher's class of the same name
  * does not reach them. Features that must also act on DIY Home register here and are applied once
- * to that loader as soon as the launcher creates it. See docs/homeup-bridge.md.
+ * to that loader as soon as the launcher creates it. See docs/launcher-layout.md.
  *
  * The loader is taken from the constructor of the launcher's
  * `com.honeyspace.common.plugin.PluginContextWrapper(base, homeAppContext, classLoader)`, and only

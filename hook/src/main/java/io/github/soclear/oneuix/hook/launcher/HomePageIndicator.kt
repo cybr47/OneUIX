@@ -22,7 +22,9 @@ import java.util.WeakHashMap
  * held at 0 and it is made invisible again whenever the launcher shows it. This also hides the
  * Finder button that can sit in the indicator.
  *
- * Installed on the launcher's classes and on HomeUp's copies (DIY Home), once per class loader.
+ * Installed on the launcher's classes and on HomeUp's copies, once per class loader. DIY Home sizes
+ * its page with its own layout class instead of `CellLayoutInfoImpl`, so there only the indicator is
+ * hidden; its space is handled by [DiyHomeBottomLimit].
  */
 internal class HomePageIndicator {
     private val hidden = Collections.newSetFromMap(WeakHashMap<View, Boolean>())

@@ -192,7 +192,9 @@
     <string name="hideLockscreenStatusBar_title">Скрыть строку состояния на экране блокировки</string>
     <string name="hideAppsSearchBar_title">Скрыть строку поиска на экране приложений</string>
     <string name="hideHomePageIndicator_title">Скрыть индикатор страниц главного экрана</string>
-    <string name="hideHomePageIndicator_summary">Убирает точки страниц на главном экране и отдаёт их место значкам, если строка поиска не показана. Работает и с DIY Home из HomeUp. Скрывает кнопку Finder в индикаторе.</string>
+    <string name="hideHomePageIndicator_summary">Убирает точки страниц на главном экране и отдаёт их место значкам, если строка поиска не показана. В DIY Home из HomeUp скрывает точки; для места используйте «Снять нижнее ограничение DIY Home». Скрывает кнопку Finder в индикаторе.</string>
+    <string name="removeDiyHomeBottomLimit_title">Снять нижнее ограничение DIY Home</string>
+    <string name="removeDiyHomeBottomLimit_summary">В DIY Home из HomeUp позволяет опускать элементы в место, оставленное для индикатора страниц, а если HomeUp скрывает док, то и в область дока. Элементы остаются над панелью навигации и не уходят под видимый док.</string>
     <string name="removeShortcutBadge_title">Убрать значок в правом нижнем углу ярлыка</string>
     <string name="removeShortcutBadge_summary">Убрать маленький значок исходного приложения в правом нижнем углу ярлыков на рабочем столе</string>
     <string name="watchPairing_connectionMode_title">Режим подключения часов</string>

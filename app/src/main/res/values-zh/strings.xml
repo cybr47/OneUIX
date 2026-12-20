@@ -194,7 +194,9 @@
     <string name="hideLockscreenStatusBar_title">隐藏锁屏界面的状态栏</string>
     <string name="hideAppsSearchBar_title">隐藏应用屏幕搜索栏</string>
     <string name="hideHomePageIndicator_title">隐藏主屏幕页面指示器</string>
-    <string name="hideHomePageIndicator_summary">移除主屏幕的页面圆点，在未显示搜索栏时让图标使用其空间。同样适用于 HomeUp 的 DIY 主屏幕。指示器中的 Finder 按钮也会隐藏。</string>
+    <string name="hideHomePageIndicator_summary">移除主屏幕的页面圆点，在未显示搜索栏时让图标使用其空间。在 HomeUp 的 DIY 主屏幕中仅隐藏圆点；如需空间请使用“移除 DIY 主屏幕底部限制”。指示器中的 Finder 按钮也会隐藏。</string>
+    <string name="removeDiyHomeBottomLimit_title">移除 DIY 主屏幕底部限制</string>
+    <string name="removeDiyHomeBottomLimit_summary">在 HomeUp 的 DIY 主屏幕中，允许将项目移入为页面指示器预留的空间；当 HomeUp 隐藏 Dock 时也可移入 Dock 区域。项目始终位于导航栏上方，不会移到可见的 Dock 后面。</string>
     <string name="removeShortcutBadge_title">移除快捷方式图标右下角小角标</string>
     <string name="removeShortcutBadge_summary">去掉桌面快捷方式图标右下角的原 APP 小角标</string>
     <string name="watchPairing_connectionMode_title">手表连接模式</string>

@@ -28,13 +28,38 @@ Installed on both loaders.
   - `setAlpha` is held at 0;
   - when `onVisibilityChanged` reports it visible, it is set back to INVISIBLE on the next frame;
   - its descendants are hidden from accessibility.
+- **DIY Home:** its page is sized by HomeUp's own `freegrid.domain.layout.LayoutInfo`, not by
+  `CellLayoutInfoImpl`, so on DIY Home this setting only hides the indicator. The space is handled
+  by the next setting.
 - **Known limits (static analysis):**
   - the Finder button that can sit inside the indicator is hidden with it;
   - Flip's extra indicator padding (`getAdditionalIndicatorBottomPadding`) is not removed;
   - edit mode scaling uses separate layout-style values and may still leave room for the indicator.
 
+## Remove DIY Home bottom limit (`DiyHomeBottomLimit.kt`, new setting)
+
+Installed on HomeUp's loader only, because these classes exist only in HomeUp's APK.
+
+DIY Home computes its page height in `LayoutInfo.workspaceCellLayoutSize`:
+
+```
+page height = screen height − top padding − getFastRecyclerViewPaddingBottom() − getWorkspaceMarginBottom()
+```
+
+| Value | What it reserves | Hook |
+|---|---|---|
+| `LayoutInfo.getFastRecyclerViewPaddingBottom()` | Page indicator height, even when the indicator is hidden | Returns 0. |
+| `getWorkspaceMarginBottom()` (`LayoutInfo`, `PhoneLayoutStyle`) | Dock area (`HomeMarginCalculator.getWorkspaceMargin`), even when HomeUp hides the dock | When the dock is hidden and not vertical, returns the navigation bar inset. When the dock is shown, left unchanged. |
+
+The foldable and tablet styles inherit these methods. The tablet DeX style (`TabletInternalDexLayoutStyle`) has its own padding and is not changed.
+
+Limits (static analysis):
+- In DIY Home edit mode, the edit toolbar is placed inside `workspaceMarginBottom`. With a smaller margin it can overlap the lowest items while editing.
+- Item positions may be stored relative to the page size, so existing items could shift once after enabling the setting.
+
 ## Device checks still required
 
 | Area | Checks |
 |---|---|
+| DIY Home bottom limit | Dock hidden: items reach just above the navigation bar. Dock shown: items stop above the dock. Edit mode toolbar. Existing item positions after enabling. Gesture and button navigation. |
 | Page indicator | Standard home and DIY Home with no search bar: icons fill the old strip. With the Google bar, the Finder bar, or both: no change. Apps screen indicator still shown. Page edit mode. Rotation on tablets and foldables. |

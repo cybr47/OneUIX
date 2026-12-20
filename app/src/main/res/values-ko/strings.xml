@@ -192,7 +192,9 @@
     <string name="hideLockscreenStatusBar_title">잠금 화면에서 상태바 숨기기</string>
     <string name="hideAppsSearchBar_title">앱스 화면에서 검색창 숨기기</string>
     <string name="hideHomePageIndicator_title">홈 화면 페이지 표시 숨기기</string>
-    <string name="hideHomePageIndicator_summary">홈 화면의 페이지 점을 없애고, 검색창이 없을 때 그 공간을 아이콘이 사용하도록 합니다. HomeUp의 DIY 홈에서도 작동합니다. 표시줄의 Finder 버튼도 숨겨집니다.</string>
+    <string name="hideHomePageIndicator_summary">홈 화면의 페이지 점을 없애고, 검색창이 없을 때 그 공간을 아이콘이 사용하도록 합니다. HomeUp의 DIY 홈에서는 점만 숨기며, 공간은 DIY 홈 하단 제한 해제를 사용하세요. 표시줄의 Finder 버튼도 숨겨집니다.</string>
+    <string name="removeDiyHomeBottomLimit_title">DIY 홈 하단 제한 해제</string>
+    <string name="removeDiyHomeBottomLimit_summary">HomeUp의 DIY 홈에서 페이지 표시용으로 남겨 둔 공간과, HomeUp이 독을 숨긴 경우 독 영역까지 항목을 내릴 수 있습니다. 항목은 내비게이션 바 위에 머물며 표시된 독 뒤로는 가지 않습니다.</string>
     <string name="removeShortcutBadge_title">바로가기 우측 하단 배지 제거</string>
     <string name="removeShortcutBadge_summary">홈 화면 바로가기 아이콘 오른쪽 아래에 표시되는 원본 앱의 소스 배지를 제거합니다</string>
     <string name="watchPairing_connectionMode_title">워치 연결 모드</string>
