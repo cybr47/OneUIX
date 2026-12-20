@@ -24,6 +24,7 @@ import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.soclear.oneuix.common.Package
+import io.github.soclear.oneuix.common.SearchBarConfig
 import io.github.soclear.oneuix.hook.HomeSearchBarStyle
 import io.github.soclear.oneuix.hook.util.HookConfig
 import io.github.soclear.oneuix.hook.util.afterAttach
@@ -463,17 +464,22 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
-    fun modifyHomeSearchBar(colorLevel: Float, transparency: Float) {
+    fun modifyHomeSearchBar(config: SearchBarConfig) {
         if (param.packageName != Package.LAUNCHER) return
-        val style = HomeSearchBarStyle(colorLevel, transparency)
+        val style = HomeSearchBarStyle(config)
         // The launcher's own search bar classes (standard home screen)...
         try {
             style.hook(param.classLoader)
+            style.hookSharedBlur(param.classLoader)
         } catch (t: Throwable) {
             xlog(t)
         }
+        if (config.belowHotseat) SearchBarLayout.install(param.classLoader)
         // ...and HomeUp's copies of them, which its DIY Home screen uses.
-        HomeUpLoaders.onLoader { style.hook(it) }
+        HomeUpLoaders.onLoader {
+            style.hook(it)
+            if (config.belowHotseat) SearchBarLayout.install(it)
+        }
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)

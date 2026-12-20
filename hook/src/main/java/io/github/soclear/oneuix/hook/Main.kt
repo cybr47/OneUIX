@@ -186,10 +186,7 @@ class Main : XposedModule() {
                 }
 
                 if (preference.other.searchBarColorsEnabled) {
-                    Launcher.modifyHomeSearchBar(
-                        colorLevel = preference.other.searchBarColorLevel,
-                        transparency = preference.other.searchBarBackgroundTransparency
-                    )
+                    Launcher.modifyHomeSearchBar(preference.other.searchBarStyle)
                 }
 
                 if (preference.other.removeShortcutBadge) {
