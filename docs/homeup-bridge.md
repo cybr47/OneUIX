@@ -183,22 +183,54 @@ once. When `base` belongs to `com.samsung.android.app.homestar`, the loader is h
 registered feature, once per loader (a weak set). A loader seen before a feature registers is handed
 over at registration. Nothing runs until the launcher loads HomeUp.
 
-### Search bar colors (`HomeSearchBarStyle.kt`)
+### Search bar colors (`HomeSearchBarStyle.kt`, `SearchBarConfig`)
 
-Installed on the launcher's loader and, through `HomeUpLoaders`, on HomeUp's. Each hook runs after
-the original method has finished:
+Settings, per bar (Google and Finder tabs): colour (colour picker with saturation/value square, hue
+strip and hex field), alpha, and rim. Shared: blur on/off, blur radius (0 = One UI default) and
+"below Favourite apps". Stored as `Preference.other.searchBar`; older settings (single colour level
+and transparency) are migrated by `SearchBarConfig.fromLegacy`, and every value is clamped by
+`sanitized()` before it reaches a view.
+
+`hook` is installed on the launcher's loader and, through `HomeUpLoaders`, on HomeUp's. Each colour
+hook runs after the original method has finished:
 
 | Hook | Effect |
 |---|---|
-| `QSBHostViewContainer.updateBorder(float)` (end of `updateBlur`) | The blur layer's foreground becomes the coloured pill at the launcher's radius (with an outline when fully transparent). |
+| `QSBHostViewContainer.updateBorder(float)` (end of `updateBlur`) | Google: the blur layer's foreground becomes the coloured pill at the launcher's radius, with a rim in One UI's outline colour when the rim is on. |
+| `HomeSearchBar.updateBackgroundView(boolean, boolean)` | Finder: the blur layer's foreground becomes the coloured pill (`homescreen_search_bar_bg_radius`). |
+| `HomeSearchBar.createOutlineDrawable(int, int)` (rim off only) | Finder: One UI's outline is asked for with no stroke. |
 | `QSBDimBackground.updateColor(boolean, boolean, Integer)` | Dim layer transparent. |
-| `QSBHostViewContainer.onLayoutAppWidget()` (light bars only) | Microphone and Lens icons dark. |
+| `QSBHostViewContainer.onLayoutAppWidget()` (light, mostly opaque Google colour only) | Microphone and Lens icons dark. |
+| `QSBBlurBackground.setImageBitmap(Bitmap)` | Captured blur image: dropped with blur off; blurred further once (`BitmapBlur`, downscaled box blur) with a radius. |
 
-Removed from the earlier version:
-- class-name suffix matching;
-- the `trackStandalone` container tracking;
-- the per-frame pre-draw restyle;
-- the `Launcher.onResume` window search.
+`hookSharedBlur` is installed once, on the launcher's loader, because
+`com.honeyspace.sdk.SemBlurInfoWrapper` is shared with HomeUp. Only when blur is off or a radius is
+set, and only for views of class `QSBBlurBackground` or `HomeSearchBar`, it changes the real-time
+blur call: progress 0 (the wrapper clears the blur) with blur off, or the radius in pixels.
+
+Limits: a radius can only add blur to a captured image, not remove One UI's own. Whether Samsung's
+real-time blur uses the radius together with its colour-curve preset is not verified. Finder text and
+icon colours are One UI's own.
+
+### Search bars below Favourite apps (`SearchBarLayout.kt`, part of the search bar settings)
+
+Installed per loader when "below Favourite apps" is on. The launcher places the hotseat
+(`HotseatContainer`, data binding `rc.b`) and the search bar container (`QSBContainer`) with
+`BindingAdapters.setLayoutMarginTop/Bottom`; DIY Home places HomeUp's own `QSBContainer` with
+HomeUp's copy of `BindingAdapters` (`QsbContainerBindingImpl`).
+
+| Hook | Effect |
+|---|---|
+| `QSBLayoutStyle.createLayoutStyle(Context, QSBLayoutFactor)` | Records the bar row's height (container, or the Google bar if taller) plus its margin, per loader, for the `BAR` layout type only. |
+| `QSBLayoutStyle.setSupported(false)` / `update(...)` | Row removed: the loader's record is dropped; layouts re-applied on the main thread. `update` is deoptimized so the private calls above are not inlined. |
+| `BindingAdapters.setLayoutMarginTop/Bottom` | Hotseat moves up by the row's height plus its top padding; the search bar container ends where the hotseat's icons ended. |
+| `QSBLayoutStyle.createPositionInfo(Context, QSBLayoutType)` | The blur capture area follows the bars. |
+| `HotseatCellLayout.getCellLayoutPosition()` | Folder icon blur in the hotseat follows the shift. |
+
+The hotseat exists only in the launcher's loader; HomeUp's bar row is placed against it through the
+shared state, and the taller row of the two decides the shift. A vertical or taskbar hotseat (top
+margin 0) is left alone. The binding `executeBindings` methods are deoptimized after their class is
+checked to hold the expected view.
 
 ### Hide Home screen page indicator (`HomePageIndicator.kt`, new setting)
 
@@ -248,6 +280,7 @@ Limits (static analysis):
 
 | Area | Checks |
 |---|---|
-| Search bar | Standard home and DIY Home. Light and dark wallpaper. Captured and real-time blur. Transparency 0 / 50 / 100 %. Wallpaper change. Dark mode switch. HomeUp update while the launcher runs. |
+| Search bar | Standard home and DIY Home. Google and Finder each with their own colour, alpha 0 / 50 / 100 %, rim on/off. Hex entry and picker. Light and dark wallpaper. Captured and real-time blur: off, default, 10 dp, 60 dp. Wallpaper change. Dark mode switch. HomeUp update while the launcher runs. Settings migrated from the older single-colour version. |
+| Below Favourite apps | Standard home and DIY Home with the Google bar, the Finder bar, and both. Icons and bars do not overlap; gap kept above the navigation area. Dock hidden in DIY Home. Folder blur in the dock. Search bars turned off and on. Rotation, tablets and foldables (vertical hotseat untouched). |
 | DIY Home bottom limit | Dock hidden: items reach just above the navigation bar. Dock shown: items stop above the dock. Edit mode toolbar. Existing item positions after enabling. Gesture and button navigation. |
 | Page indicator | Standard home and DIY Home with no search bar: icons fill the old strip. With the Google bar, the Finder bar, or both: no change. Apps screen indicator still shown. Page edit mode. Rotation on tablets and foldables. |
