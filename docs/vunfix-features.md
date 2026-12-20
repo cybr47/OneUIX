@@ -36,8 +36,12 @@ pure logic (setting validation, state transitions), lint and the FOD security gu
   system. Connecting (not yet validated) and captive portals keep the cellular icons; switching
   between access points does not flash them, because the new network validates before the old
   one is lost; Wi-Fi off, airplane mode with Wi-Fi off and loss of validation restore them.
-* **Lock screen status bar and search bar** find their views after each layout pass of their window
-  and only check the cached views before a draw. There are no timers and no polling.
+* **Lock screen status bar** finds its views after each layout pass of its window and only checks
+  the cached views before a draw. There are no timers and no polling.
+* **Search bar colors** paint once at the end of the launcher's own search bar pipeline
+  (`QSBHostViewContainer.updateBorder`, `QSBDimBackground.updateColor`, `onLayoutAppWidget`), on the
+  launcher's classes and on HomeUp's copies used by DIY Home. See
+  [homeup-bridge.md](homeup-bridge.md#8-implementation-in-oneuix).
 
 ## Device checks still required
 
