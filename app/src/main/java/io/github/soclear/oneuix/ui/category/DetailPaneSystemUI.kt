@@ -1155,6 +1155,7 @@ private fun powerMenuActionTitle(actionName: String): Int = when (actionName) {
 sealed interface SystemUIEvent {
     sealed interface Fod : SystemUIEvent {
         data class Enabled(val value: Boolean) : Fod
+        data class HideHints(val value: Boolean) : Fod
     }
     sealed interface StatusBar : SystemUIEvent {
         @JvmInline
@@ -1398,7 +1399,9 @@ fun SettingViewModel.onSystemUIEvent(event: SystemUIEvent) {
     when (event) {
         is SystemUIEvent.Fod -> updateFod { current ->
             when (event) {
-                is SystemUIEvent.Fod.Enabled -> current.copy(hideIcon = event.value)
+                // Pin the hint switch to what was shown, so it no longer follows the icon switch.
+                is SystemUIEvent.Fod.Enabled -> current.copy(hideIcon = event.value, hideHints = current.hintsHidden)
+                is SystemUIEvent.Fod.HideHints -> current.copy(hideHints = event.value)
             }
         }
         is SystemUIEvent.StatusBar -> onStatusBarEvent(event)

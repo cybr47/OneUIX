@@ -129,7 +129,7 @@ object FodSystemUi {
                             }
                         }
                         // These callbacks belong to text controllers, never the authentication monitor.
-                        if (runtime.state.config.hideIcon && fingerprint) null else chain.proceed()
+                        if (runtime.state.config.hintsHidden && fingerprint) null else chain.proceed()
                     }
                     count++
                 }
@@ -142,13 +142,13 @@ object FodSystemUi {
                 module.hook(method).intercept { chain ->
                     val fingerprint = chain.args.any { (it as? Enum<*>)?.name == "FINGERPRINT" }
                     chain.thisObject?.let { lastFingerprintIndications[it] = fingerprint }
-                    if (runtime.state.config.hideIcon && fingerprint) null else chain.proceed()
+                    if (runtime.state.config.hintsHidden && fingerprint) null else chain.proceed()
                 }
                 count++
             }
             check(count > 0)
             runtime.onChanged {
-                if (runtime.state.config.hideIcon) lastFingerprintIndications.toMap().forEach { (owner, isFingerprint) ->
+                if (runtime.state.config.hintsHidden) lastFingerprintIndications.toMap().forEach { (owner, isFingerprint) ->
                     if (isFingerprint) runtime.safely("Clear existing fingerprint hint") {
                         if (owner.javaClass.name == prefix + "KeyguardSecIndicationController") {
                             val event = loader.loadClass(prefix + "IndicationEventType").enumConstants
@@ -176,7 +176,7 @@ object FodSystemUi {
                     }
                     if (owner != null) popups.add(owner)
                 }
-                if (runtime.state.config.hideIcon && chain.args.any { (it as? Enum<*>)?.name == "FINGERPRINT" }) {
+                if (runtime.state.config.hintsHidden && chain.args.any { (it as? Enum<*>)?.name == "FINGERPRINT" }) {
                     null
                 } else chain.proceed()
             }
@@ -186,7 +186,7 @@ object FodSystemUi {
                 result
             }
             runtime.onChanged {
-                if (runtime.state.config.hideIcon) popups.toList().forEach { clear.invoke(it) }
+                if (runtime.state.config.hintsHidden) popups.toList().forEach { clear.invoke(it) }
             }
         }
 
@@ -208,7 +208,7 @@ object FodSystemUi {
         }
 
         private fun applyToast(view: View) {
-            val hide = runtime.state.config.hideIcon && toastTypes[view] in setOf(
+            val hide = runtime.state.config.hintsHidden && toastTypes[view] in setOf(
                 "FingerprintAuthenticationFail", "FingerprintAuthenticationError", "FingerprintAuthenticationHelp")
             if (hide) {
                 if (!hiddenToasts.containsKey(view)) hiddenToasts[view] = view.alpha

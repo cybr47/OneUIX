@@ -16,6 +16,25 @@ class FodConfigTest {
         assertEquals(FodConfig(true), decoded)
     }
 
+    @Test fun iconAndHintsAreIndependent() {
+        val iconOnly = FodConfig(hideIcon = true, hideHints = false)
+        assertTrue(iconOnly.hideIcon)
+        assertFalse(iconOnly.hintsHidden)
+        val hintsOnly = FodConfig(hideIcon = false, hideHints = true)
+        assertFalse(hintsOnly.hideIcon)
+        assertTrue(hintsOnly.hintsHidden)
+        assertTrue(hintsOnly.active)
+        assertFalse(FodConfig().active)
+    }
+
+    @Test fun settingsWithoutHintSwitchKeepHidingHintsWithTheIcon() {
+        val old = FodPreferences.read("""{"systemUI":{"fod":{"hideIcon":true}}}""".byteInputStream())
+        assertTrue(old.hintsHidden)
+        assertFalse(FodPreferences.read("""{"systemUI":{"fod":{"hideIcon":false}}}""".byteInputStream()).hintsHidden)
+        val split = FodPreferences.read("""{"systemUI":{"fod":{"hideIcon":true,"hideHints":false}}}""".byteInputStream())
+        assertEquals(FodConfig(hideIcon = true, hideHints = false), split)
+    }
+
     @Test fun boundedPreferenceReadRejectsOversizedInput() {
         val bytes = ByteArray(32) { 3 }
         assertArrayEquals(bytes, FodConfig.readBounded(ByteArrayInputStream(bytes), bytes.size))

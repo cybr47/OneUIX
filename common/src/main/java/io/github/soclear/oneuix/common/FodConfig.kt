@@ -5,8 +5,21 @@ import java.io.InputStream
 
 @Serializable
 data class FodConfig(
+    /** Hides the lock screen fingerprint glyph. */
     val hideIcon: Boolean = false,
+    /**
+     * Hides fingerprint help, failure and error text ("Keep your finger on the sensor a little
+     * longer", ...). Null in settings saved before this was its own switch: those followed
+     * [hideIcon], and keep doing so until the switch is changed.
+     */
+    val hideHints: Boolean? = null,
 ) {
+    /** Whether fingerprint hints are hidden, with older settings following [hideIcon]. */
+    val hintsHidden: Boolean get() = hideHints ?: hideIcon
+
+    /** Whether any FOD visual is hidden. */
+    val active: Boolean get() = hideIcon || hintsHidden
+
     companion object {
         // A package-targeted notification only: receivers read the trusted remote file.
         val changeAction = BuildConfig.MODULE_APPLICATION_ID + ".FOD_CHANGED"

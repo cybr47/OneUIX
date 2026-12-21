@@ -17,4 +17,11 @@ fun FodItem(config: FodConfig, onEvent: (SystemUIEvent) -> Unit) {
         checked = config.hideIcon,
         onCheckedChange = { onEvent(SystemUIEvent.Fod.Enabled(it)) },
     )
+    SwitchItem(
+        title = stringResource(R.string.fod_hints_title),
+        summary = stringResource(R.string.fod_hints_summary),
+        icon = ImageVector.vectorResource(R.drawable.fingerprint),
+        checked = config.hintsHidden,
+        onCheckedChange = { onEvent(SystemUIEvent.Fod.HideHints(it)) },
+    )
 }
