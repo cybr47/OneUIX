@@ -24,6 +24,7 @@ import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.soclear.oneuix.common.Package
+import io.github.soclear.oneuix.common.SearchBarConfig
 import io.github.soclear.oneuix.hook.HomeSearchBarStyle
 import io.github.soclear.oneuix.hook.util.HookConfig
 import io.github.soclear.oneuix.hook.util.afterAttach
@@ -463,55 +464,51 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
-    fun modifyHomeSearchBar(colorLevel: Float, transparency: Float) {
+    fun modifyHomeSearchBar(config: SearchBarConfig) {
         if (param.packageName != Package.LAUNCHER) return
-        val style = HomeSearchBarStyle(colorLevel, transparency)
-        // WidgetSearchBar hosts the Google search widget and paints the pill with its own blur and
-        // dim layers. It is found when it attaches to a window: unlike a constructor or a small
-        // internal method, that framework call is not inlined away.
+        val style = HomeSearchBarStyle(config)
+        // The launcher's own search bar classes (standard home screen)...
         try {
-            val bar = param.classLoader.loadClass("com.honeyspace.ui.common.qsb.WidgetSearchBar")
-            xposedModule.hook(bar.getDeclaredMethod("onAttachedToWindow")).intercept { chain ->
-                val result = chain.proceed()
-                (chain.thisObject as? View)?.let(style::track)
-                result
-            }
+            style.hook(param.classLoader)
+            style.hookSharedBlur(param.classLoader)
         } catch (t: Throwable) {
             xlog(t)
         }
-        // With HomeUp's DIY home screen the widget container is not always inside a WidgetSearchBar,
-        // so it is also found through the launcher's own calls on it. A container inside a
-        // WidgetSearchBar is skipped: that bar already carries the style.
+        if (config.belowHotseat) SearchBarLayout.install(param.classLoader)
+        // ...and HomeUp's copies of them, which its DIY Home screen uses.
+        HomeUpLoaders.onLoader {
+            style.hook(it)
+            if (config.belowHotseat) SearchBarLayout.install(it)
+        }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun hideHomePageIndicator() {
+        if (param.packageName != Package.LAUNCHER) return
+        val indicator = HomePageIndicator()
+        // Standard home screen, then HomeUp's DIY Home, which uses HomeUp's copies of these classes.
         try {
-            val container = param.classLoader.loadClass("com.honeyspace.ui.common.widget.QSBHostViewContainer")
-            for (name in listOf("onLayoutAppWidget", "updateBackgroundView")) {
-                container.declaredMethods.filter { it.name == name }.forEach { method ->
-                    xposedModule.hook(method).intercept { chain ->
-                        val result = chain.proceed()
-                        (chain.thisObject as? View)?.let(style::trackStandalone)
-                        result
-                    }
-                }
-            }
+            indicator.hook(param.classLoader)
         } catch (t: Throwable) {
             xlog(t)
         }
-        // Fallback for a bar no hook above reached: while none is styled, the launcher's view tree
-        // is searched once after it resumes and draws. Once a bar is tracked this costs nothing;
-        // there are no timers and no repeated searches.
-        try {
-            val activity = param.classLoader.loadClass("com.sec.android.app.launcher.Launcher")
-            xposedModule.hook(activity.getDeclaredMethod("onResume")).intercept { chain ->
-                val result = chain.proceed()
-                if (!style.hasBars) {
-                    val root = (chain.thisObject as? android.app.Activity)?.window?.decorView
-                    root?.post { if (!style.hasBars) runCatching { style.discover(root) } }
-                }
-                result
-            }
-        } catch (t: Throwable) {
-            xlog(t)
-        }
+        HomeUpLoaders.onLoader { indicator.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun removeDiyHomeBottomLimit() {
+        if (param.packageName != Package.LAUNCHER) return
+        // DIY Home's layout classes exist only in HomeUp's APK.
+        val limit = DiyHomeBottomLimit()
+        HomeUpLoaders.onLoader { limit.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun fixDiyHomeIconFlicker() {
+        if (param.packageName != Package.LAUNCHER) return
+        // The launch effect's overlap hiding lives in HomeUp's APK (StickerOperator).
+        val fix = DiyHomeCloseFlicker()
+        HomeUpLoaders.onLoader { fix.hook(it) }
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)

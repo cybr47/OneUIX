@@ -23,7 +23,7 @@ pure logic (setting validation, state transitions), lint and the FOD security gu
 | Lock screen shade close fade | always on | SystemUI | Fades the clock, widgets, Now Bar and shortcuts back in when the shade closes on the lock screen. |
 | Audio eraser QS tile, hide banner | System UI → Quick settings | SystemUI + app tile | See [audio-eraser-tile.md](audio-eraser-tile.md). |
 | Real-time panel blur | System UI → Quick settings | SystemUI | Reports Samsung's 3D surface transition feature flag as supported. Experimental; requires ROM graphics support. |
-| Search bar colors | One UI Home | Launcher | Colour (black to white) and transparency of the Home screen Google search bar; the launcher's blur is kept. |
+| Search bar colors | One UI Home | Launcher | Per bar (Google, Finder): any colour (picker or hex), alpha and rim. Blur on/off and radius. Optionally moves both bars below the Favourite apps. Standard Home and HomeUp DIY Home. |
 
 ## Lifecycle
 
@@ -36,8 +36,14 @@ pure logic (setting validation, state transitions), lint and the FOD security gu
   system. Connecting (not yet validated) and captive portals keep the cellular icons; switching
   between access points does not flash them, because the new network validates before the old
   one is lost; Wi-Fi off, airplane mode with Wi-Fi off and loss of validation restore them.
-* **Lock screen status bar and search bar** find their views after each layout pass of their window
-  and only check the cached views before a draw. There are no timers and no polling.
+* **Lock screen status bar** finds its views after each layout pass of its window and only checks
+  the cached views before a draw. There are no timers and no polling.
+* **Search bar colors** paint once at the end of the launcher's own search bar pipeline
+  (`QSBHostViewContainer.updateBorder`, `HomeSearchBar.updateBackgroundView`,
+  `QSBDimBackground.updateColor`, `onLayoutAppWidget`), on the launcher's classes and on HomeUp's
+  copies used by DIY Home. A captured blur image is blurred further once when it arrives, never per
+  frame. Moving the bars below Favourite apps changes the margins the launcher's data binding sets. See
+  [homeup-bridge.md](homeup-bridge.md#8-implementation-in-oneuix).
 
 ## Device checks still required
 
@@ -48,4 +54,5 @@ pure logic (setting validation, state transitions), lint and the FOD security gu
   reboot, soft reboot, SystemUI restart, dual SIM.
 * Lock screen status bar: each switch on its own, unlock to Home (everything comes back), AOD.
 * Shade fade: close the shade on the lock screen, with notifications, Now Bar and complications.
-* Search bar colors: standard and HomeUp DIY home screen, light and dark wallpaper, blur on/off.
+* Search bar colors: standard and HomeUp DIY home screen, both bars, light and dark wallpaper, blur
+  off/default/custom radius, rim on/off, below Favourite apps.

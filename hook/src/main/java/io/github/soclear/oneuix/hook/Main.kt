@@ -176,11 +176,21 @@ class Main : XposedModule() {
                 if (preference.other.hideAppsSearchBar) {
                     Launcher.hideAppsSearchBar()
                 }
+
+                if (preference.other.hideHomePageIndicator) {
+                    Launcher.hideHomePageIndicator()
+                }
+
+                if (preference.other.removeDiyHomeBottomLimit) {
+                    Launcher.removeDiyHomeBottomLimit()
+                }
+
+                if (preference.other.fixDiyHomeIconFlicker) {
+                    Launcher.fixDiyHomeIconFlicker()
+                }
+
                 if (preference.other.searchBarColorsEnabled) {
-                    Launcher.modifyHomeSearchBar(
-                        colorLevel = preference.other.searchBarColorLevel,
-                        transparency = preference.other.searchBarBackgroundTransparency
-                    )
+                    Launcher.modifyHomeSearchBar(preference.other.searchBarStyle)
                 }
 
                 if (preference.other.removeShortcutBadge) {

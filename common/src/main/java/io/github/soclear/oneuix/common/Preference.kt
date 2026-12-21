@@ -254,16 +254,26 @@ data class Preference(
         val mediaPagePackage: String = "",
         val embedAppInMediaPage: Boolean = false,
         val hideAppsSearchBar: Boolean = false,
+        val hideHomePageIndicator: Boolean = false,
+        val removeDiyHomeBottomLimit: Boolean = false,
+        val fixDiyHomeIconFlicker: Boolean = true,
         val searchBarColorsEnabled: Boolean = false,
         val searchBarColorLevel: Float = 0f,
         val searchBarBackgroundTransparency: Float = 0f,
+        /** Per-bar colours, blur, rims and position. Null until first edited: [searchBarStyle] then
+         *  derives it from the two legacy values above. */
+        val searchBar: SearchBarConfig? = null,
         val removeShortcutBadge: Boolean = false,
         val modifyDockBottomPadding: Boolean = false,
         val dockBottomPaddingDp: Float = 0f,
         val bypassWatchPairingRegionCheck: Boolean = false,
         val watchPairingConnectionMode: Int = 0,
         val supplementChinaWearOsGms: Boolean = false,
-    )
+    ) {
+        /** The search bar look in effect: the saved one, or the legacy grey/transparency migrated. */
+        val searchBarStyle: SearchBarConfig
+            get() = (searchBar ?: SearchBarConfig.fromLegacy(searchBarColorLevel, searchBarBackgroundTransparency)).sanitized()
+    }
 
     companion object {
         const val FILE_NAME = "preference.json"

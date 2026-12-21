@@ -21,6 +21,7 @@ import androidx.compose.ui.res.vectorResource
 import io.github.soclear.oneuix.R
 import io.github.soclear.oneuix.common.Package
 import io.github.soclear.oneuix.common.Preference
+import io.github.soclear.oneuix.common.SearchBarConfig
 import io.github.soclear.oneuix.ui.SettingViewModel
 import io.github.soclear.oneuix.ui.component.ForceStopApp
 import io.github.soclear.oneuix.ui.component.SwitchItem
@@ -63,6 +64,27 @@ fun DetailPaneLauncher(
             onCheckedChange = { onEvent(LauncherEvent.HideAppsSearchBar(it)) }
         )
         SwitchItem(
+            icon = ImageVector.vectorResource(id = R.drawable.block),
+            title = stringResource(id = R.string.hideHomePageIndicator_title),
+            summary = stringResource(id = R.string.hideHomePageIndicator_summary),
+            checked = uiState.hideHomePageIndicator,
+            onCheckedChange = { onEvent(LauncherEvent.HideHomePageIndicator(it)) }
+        )
+        SwitchItem(
+            icon = ImageVector.vectorResource(id = R.drawable.padding),
+            title = stringResource(id = R.string.removeDiyHomeBottomLimit_title),
+            summary = stringResource(id = R.string.removeDiyHomeBottomLimit_summary),
+            checked = uiState.removeDiyHomeBottomLimit,
+            onCheckedChange = { onEvent(LauncherEvent.RemoveDiyHomeBottomLimit(it)) }
+        )
+        SwitchItem(
+            icon = ImageVector.vectorResource(id = R.drawable.apps),
+            title = stringResource(id = R.string.fixDiyHomeIconFlicker_title),
+            summary = stringResource(id = R.string.fixDiyHomeIconFlicker_summary),
+            checked = uiState.fixDiyHomeIconFlicker,
+            onCheckedChange = { onEvent(LauncherEvent.FixDiyHomeIconFlicker(it)) }
+        )
+        SwitchItem(
             icon = ImageVector.vectorResource(id = R.drawable.apps),
             title = stringResource(id = R.string.searchBarColors_title),
             summary = stringResource(id = R.string.searchBarColors_summary),
@@ -70,39 +92,7 @@ fun DetailPaneLauncher(
             onCheckedChange = { onEvent(LauncherEvent.SearchBarColorsEnabled(it)) }
         )
         AnimatedVisibility(uiState.searchBarColorsEnabled) {
-            // Keep the value locally while dragging and save once on release, like the other sliders.
-            var color by remember { mutableFloatStateOf(uiState.searchBarColorLevel.coerceIn(0f, 1f)) }
-            var transparency by remember {
-                mutableFloatStateOf(uiState.searchBarBackgroundTransparency.coerceIn(0f, 1f))
-            }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(
-                    stringResource(
-                        id = R.string.searchBarColor_value,
-                        stringResource(id = R.string.searchBarColor_title),
-                        (color * 100).roundToInt()
-                    )
-                )
-                Slider(
-                    value = color,
-                    onValueChange = { color = it },
-                    valueRange = 0f..1f,
-                    onValueChangeFinished = { onEvent(LauncherEvent.SearchBarColorLevel(color)) }
-                )
-                Text(
-                    stringResource(
-                        id = R.string.searchBarColor_value,
-                        stringResource(id = R.string.searchBarTransparency_title),
-                        (transparency * 100).roundToInt()
-                    )
-                )
-                Slider(
-                    value = transparency,
-                    onValueChange = { transparency = it },
-                    valueRange = 0f..1f,
-                    onValueChangeFinished = { onEvent(LauncherEvent.SearchBarTransparency(transparency)) }
-                )
-            }
+            SearchBarSettings(uiState.searchBarStyle) { onEvent(LauncherEvent.SearchBarStyle(it)) }
         }
         SwitchItem(
             icon = ImageVector.vectorResource(id = R.drawable.position_bottom_right),
@@ -162,13 +152,19 @@ sealed interface LauncherEvent {
     value class HideAppsSearchBar(val value: Boolean) : LauncherEvent
 
     @JvmInline
+    value class HideHomePageIndicator(val value: Boolean) : LauncherEvent
+
+    @JvmInline
+    value class RemoveDiyHomeBottomLimit(val value: Boolean) : LauncherEvent
+
+    @JvmInline
+    value class FixDiyHomeIconFlicker(val value: Boolean) : LauncherEvent
+
+    @JvmInline
     value class SearchBarColorsEnabled(val value: Boolean) : LauncherEvent
 
     @JvmInline
-    value class SearchBarColorLevel(val value: Float) : LauncherEvent
-
-    @JvmInline
-    value class SearchBarTransparency(val value: Float) : LauncherEvent
+    value class SearchBarStyle(val value: SearchBarConfig) : LauncherEvent
 
     @JvmInline
     value class RemoveShortcutBadge(val value: Boolean) : LauncherEvent
@@ -185,9 +181,11 @@ fun SettingViewModel.onLauncherEvent(event: LauncherEvent) {
             is LauncherEvent.RecentsGridThreeRows -> preference.other.copy(recentsGridThreeRows = event.value)
             is LauncherEvent.HideRecentsCloseAllButton -> preference.other.copy(hideRecentsCloseAllButton = event.value)
             is LauncherEvent.HideAppsSearchBar -> preference.other.copy(hideAppsSearchBar = event.value)
+            is LauncherEvent.HideHomePageIndicator -> preference.other.copy(hideHomePageIndicator = event.value)
+            is LauncherEvent.RemoveDiyHomeBottomLimit -> preference.other.copy(removeDiyHomeBottomLimit = event.value)
+            is LauncherEvent.FixDiyHomeIconFlicker -> preference.other.copy(fixDiyHomeIconFlicker = event.value)
             is LauncherEvent.SearchBarColorsEnabled -> preference.other.copy(searchBarColorsEnabled = event.value)
-            is LauncherEvent.SearchBarColorLevel -> preference.other.copy(searchBarColorLevel = event.value)
-            is LauncherEvent.SearchBarTransparency -> preference.other.copy(searchBarBackgroundTransparency = event.value)
+            is LauncherEvent.SearchBarStyle -> preference.other.copy(searchBar = event.value.sanitized())
             is LauncherEvent.RemoveShortcutBadge -> preference.other.copy(removeShortcutBadge = event.value)
         })
     }

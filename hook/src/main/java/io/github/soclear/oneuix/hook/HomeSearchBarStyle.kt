@@ -1,265 +1,233 @@
 package io.github.soclear.oneuix.hook
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.ImageView
-import io.github.soclear.oneuix.common.SearchBarColors
-import java.lang.ref.WeakReference
+import io.github.libxposed.api.XposedModule
+import io.github.soclear.oneuix.common.SearchBarColor
+import io.github.soclear.oneuix.common.SearchBarConfig
+import io.github.soclear.oneuix.hook.util.BitmapBlur
+import io.github.soclear.oneuix.hook.util.xlog
+import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.util.Collections
-import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Fill colour, transparency and outline of One UI Home's Google search bar.
+ * Colour, alpha, rim and blur of One UI Home's two search bars, applied at the end of the launcher's
+ * own painting, never per frame.
  *
- * With the Google search widget the widget itself is transparent and `WidgetSearchBar` paints the
- * pill: a rounded background plus, inside the widget host container, a blurred wallpaper image
- * (QSBBlurBackground) and a dim layer (QSBDimBackground). The Google logo, microphone and Lens
- * icons are the widget's own views.
+ * Both bars stack the same layers: a dim layer (`QSBDimBackground`), a blur layer
+ * (`QSBBlurBackground`: a captured, pre-blurred image of the wallpaper, or a Samsung real-time blur)
+ * clipped to the pill, and the content on top.
+ * - Google: `QSBHostViewContainer` repaints its layers in `updateBlur`, which ends with
+ *   `updateBorder(radius)` setting the blur layer's foreground to its outline. After it, that
+ *   foreground becomes the Google colour (with a rim in One UI's outline colour if chosen).
+ * - Finder: `HomeSearchBar.updateBackgroundView` sets up its layers; after it, its blur layer's
+ *   foreground becomes the Finder colour. Its rim is One UI's own outline from
+ *   `createOutlineDrawable(fill, stroke)`, asked for no stroke when the rim is off.
+ * - Dim layer: made transparent after `QSBDimBackground.updateColor`, so it cannot change the colour.
+ * - Blur: every captured image goes through `QSBBlurBackground.setImageBitmap`; with blur off it is
+ *   dropped, with a radius it is blurred further once ([BitmapBlur]). Real-time blur is set through
+ *   `SemBlurInfoWrapper.setSemBlurInfo` (shared SDK class); for the two bars it is cleared with blur
+ *   off, or given the radius.
+ * - Google microphone and Lens icons turn dark on a light, mostly opaque colour, after the widget is
+ *   laid out (`onLayoutAppWidget`).
  *
- * The bar is found when it attaches to a window. Its layers and icons are looked up again only after
- * a layout pass of its window; before each draw only those cached views are checked, because the
- * launcher re-applies its own look, and values are only written when they differ. The view's alpha
- * is never changed. The launcher's blur is kept: the colour is drawn over it as a foreground of the
- * blur image, so the bar looks like tinted frosted glass. Without a blur image the colour fills the
- * bar's background.
+ * [hook] installs the per-bar hooks on one class loader: the launcher's, and HomeUp's for its
+ * DIY Home copies (see docs/homeup-bridge.md). [hookSharedBlur] is installed once, on the launcher's.
  */
 @SuppressLint("DiscouragedApi")
-internal class HomeSearchBarStyle(colorLevel: Float, transparency: Float) {
-    // Validated once: out-of-range or non-numeric values from an edited backup cannot reach a view.
-    private val colors = SearchBarColors(colorLevel, transparency)
-    private val fill: Int = colors.fill
-    private val fullyTransparent = colors.fullyTransparent
-    private val gray: Int = colors.gray
-
-    // Identity only: a value referring to the view or drawable would keep it alive forever.
-    private val tracked = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
-    private val prepared = Collections.newSetFromMap(WeakHashMap<Drawable, Boolean>())
-    private val overlays = WeakHashMap<View, GradientDrawable>()
-
+internal class HomeSearchBarStyle(config: SearchBarConfig) {
+    // Validated once: out-of-range values from an edited backup cannot reach a view.
+    private val config = config.sanitized()
     private val darkIcons = PorterDuffColorFilter(0xFF202124.toInt(), PorterDuff.Mode.SRC_IN)
 
-    /** A light, mostly opaque bar needs dark icons; anything else keeps the launcher's own. */
-    private val lightBar = colors.light
+    context(xposedModule: XposedModule)
+    fun hook(loader: ClassLoader) {
+        val blurLayer = loader.loadClass("$QSB.QSBBlurBackground")
+        val dimLayer = loader.loadClass("$QSB.QSBDimBackground")
+        val boolean = Boolean::class.javaPrimitiveType!!
+        val int = Int::class.javaPrimitiveType!!
 
-    // Samsung's real-time blur accessors on View (hidden API); absent on other firmware.
-    private val getBlur: Method? by lazy { semMethod("semGetBlurInfo", 0) }
-    private val setBlur: Method? by lazy { semMethod("semSetBlurInfo", 1) }
-
-    fun track(bar: View) {
-        if (tracked.add(bar)) Bar(bar)
-    }
-
-    /** Whether a bar is styled already, so the fallback search of the whole window can be skipped. */
-    val hasBars: Boolean get() = tracked.isNotEmpty()
-
-    /**
-     * Finds bars in a window's view tree. Run when the launcher resumes, it does not depend on any
-     * method of the bar being reached by a hook.
-     */
-    fun discover(root: View) {
-        fun walk(view: View) {
-            val name = view.javaClass.name
-            if (name.endsWith(".WidgetSearchBar")) track(view)
-            else if (name.endsWith(".QSBHostViewContainer")) trackStandalone(view)
-            if (view is ViewGroup) for (index in 0 until view.childCount) walk(view.getChildAt(index))
-        }
-        walk(root)
-    }
-
-    /** The widget container, when it is not inside a WidgetSearchBar that is styled already. */
-    fun trackStandalone(container: View) {
-        var parent = container.parent
-        while (parent is View) {
-            if (parent.javaClass.name.endsWith("WidgetSearchBar")) return
-            parent = parent.parent
-        }
-        track(container)
-    }
-
-    private inner class Bar(view: View) :
-        ViewTreeObserver.OnPreDrawListener,
-        ViewTreeObserver.OnGlobalLayoutListener,
-        View.OnAttachStateChangeListener {
-        private val view = WeakReference(view)
-        private var observer: ViewTreeObserver? = null
-        private var dirty = true
-        private var layers = emptyList<WeakReference<View>>()
-        private var icons = emptyList<WeakReference<ImageView>>()
-
-        init {
-            view.addOnAttachStateChangeListener(this)
-            if (view.isAttachedToWindow) onViewAttachedToWindow(view)
+        // Dim layer, both bars.
+        after(dimLayer, "updateColor", boolean, boolean, Int::class.javaObjectType) { view, _ ->
+            view.setBackgroundColor(Color.TRANSPARENT)
         }
 
-        override fun onViewAttachedToWindow(v: View) {
-            if (observer == null) observer = v.viewTreeObserver.also {
-                it.addOnPreDrawListener(this)
-                it.addOnGlobalLayoutListener(this)
-            }
-            dirty = true
-        }
-
-        override fun onViewDetachedFromWindow(v: View) {
-            observer?.takeIf { it.isAlive }?.let {
-                it.removeOnPreDrawListener(this)
-                it.removeOnGlobalLayoutListener(this)
-            }
-            observer = null
-            layers = emptyList()
-            icons = emptyList()
-        }
-
-        override fun onGlobalLayout() {
-            // Layers are added and widget icons rebuilt through layout.
-            dirty = true
-        }
-
-        override fun onPreDraw(): Boolean {
-            val bar = view.get() ?: return true
-            if (bar.width > 0 && bar.height > 0) runCatching {
-                if (dirty) {
-                    dirty = false
-                    layers = layers(bar).map(::WeakReference)
-                    icons = rightIcons(bar).map(::WeakReference)
+        // Captured blur image, both bars.
+        try {
+            xposedModule.hook(blurLayer.getDeclaredMethod("setImageBitmap", Bitmap::class.java)).intercept { chain ->
+                val bitmap = chain.args[0] as? Bitmap
+                when {
+                    !config.blurEnabled && bitmap != null -> chain.proceed(arrayOf<Any?>(null))
+                    config.blurRadiusDp > 0f && bitmap != null -> {
+                        val view = chain.thisObject as View
+                        val blurred = BitmapBlur.blur(bitmap, config.blurRadiusDp * view.resources.displayMetrics.density)
+                        if (blurred != null) chain.proceed(arrayOf<Any?>(blurred)) else chain.proceed()
+                    }
+                    else -> chain.proceed()
                 }
-                restyle(bar, layers.mapNotNull { it.get() }, icons.mapNotNull { it.get() })
             }
-            return true
-        }
-    }
-
-    private fun restyle(bar: View, layers: List<View>, icons: List<ImageView>) {
-        val blur = layers.firstOrNull { it.javaClass.name.endsWith("QSBBlurBackground") } as? ImageView
-        // The launcher's blurred wallpaper is kept when it has an image; the colour is then drawn
-        // over it. Without it the colour fills the bar.
-        // The launcher blurs either with a captured image or, in some layouts (HomeUp's DIY home
-        // screen), with a real-time blur set on the blur layer itself.
-        val blurred = blur != null && blur.visibility == View.VISIBLE &&
-            (blur.drawable != null || hasRealtimeBlur(blur))
-
-        // 1. The bar's own rounded background carries the colour when there is no blur.
-        val current = bar.background
-        val backgroundColor = if (blurred) Color.TRANSPARENT else fill
-        if (current is GradientDrawable) {
-            if (prepared.add(current)) {
-                current.mutate()
-                if (fullyTransparent && !blurred) current.setStroke(outlineWidth(bar), outlineColor())
-            }
-            if (current.color?.defaultColor != backgroundColor) current.setColor(backgroundColor)
-        } else if (current == null || current !in prepared) {
-            bar.background = pill(bar, backgroundColor, withStroke = fullyTransparent && !blurred)
+        } catch (t: Throwable) {
+            xlog(t)
         }
 
-        // 2. With blur, the colour (and outline) is a foreground of the blur image: drawn above
-        // the blur and below the Google widget's own icons. The dim layer would only muddy the
-        // colour, so it is hidden.
-        if (blur != null) {
-            if (blurred) {
-                val overlay = overlays[blur] ?: pill(blur, fill, withStroke = fullyTransparent).also { overlays[blur] = it }
-                if (blur.foreground !== overlay) blur.foreground = overlay
-            } else if (overlays[blur] != null && blur.foreground === overlays[blur]) {
-                blur.foreground = null
+        // Google.
+        val container = loader.loadClass("com.honeyspace.ui.common.widget.QSBHostViewContainer")
+        val outlineOf = outlineColorReader(container)
+        after(container, "updateBorder", Float::class.javaPrimitiveType!!) { view, args ->
+            val blur = (view as? ViewGroup)?.children()?.firstOrNull(blurLayer::isInstance) ?: return@after
+            val radius = args[0] as? Float ?: (blur.height / 2f)
+            val rim = if (config.googleRim) outlineOf(view) ?: fallbackRim(config.google) else 0
+            blur.foreground = pill(blur, radius, config.google.argb, rim)
+        }
+        if (darkForeground(config.google)) {
+            after(container, "onLayoutAppWidget") { view, _ ->
+                val group = view as? ViewGroup ?: return@after
+                group.children().firstOrNull { !blurLayer.isInstance(it) && !dimLayer.isInstance(it) }
+                    ?.let { tintIcons(group, it) }
             }
         }
-        layers.filter { it.javaClass.name.endsWith("QSBDimBackground") && it.visibility != View.GONE }
-            .forEach { it.visibility = View.GONE }
 
-        // 3. Real-time blur set on the bar itself would hide the colour: removed. The blur layer's
-        // own real-time blur is kept, with the colour drawn over it.
-        val get = getBlur
-        val set = setBlur
-        if (get != null && set != null && get.invoke(bar) != null) set.invoke(bar, null as Any?)
-
-        // 4. Microphone and Lens icons (right half of the widget) follow the colour: dark on a
-        // light bar. The Google logo on the left keeps its own colours.
-        icons.forEach { icon ->
-            if (lightBar) {
-                if (icon.colorFilter !== darkIcons) icon.colorFilter = darkIcons
-            } else if (icon.colorFilter === darkIcons) {
-                icon.clearColorFilter()
+        // Finder.
+        val finder = loader.loadClass("$QSB.HomeSearchBar")
+        after(finder, "updateBackgroundView", boolean, boolean) { view, _ ->
+            val blur = (view as? ViewGroup)?.let { find(it, blurLayer, 2) } ?: return@after
+            val radius = dimension(view, "homescreen_search_bar_bg_radius") ?: (blur.height / 2f)
+            blur.foreground = pill(blur, radius, config.finder.argb, 0)
+        }
+        if (!config.finderRim) {
+            try {
+                xposedModule.hook(finder.getDeclaredMethod("createOutlineDrawable", int, int)).intercept { chain ->
+                    if (chain.args[1] != 0) chain.proceed(arrayOf(chain.args[0], 0)) else chain.proceed()
+                }
+            } catch (t: Throwable) {
+                xlog(t)
             }
         }
     }
 
-    private fun hasRealtimeBlur(view: View): Boolean =
-        runCatching { getBlur?.invoke(view) != null }.getOrDefault(false)
-
-    private fun pill(view: View, color: Int, withStroke: Boolean): GradientDrawable =
-        GradientDrawable().apply {
-            cornerRadius = dimension(view, "homescreen_search_bar_bg_radius") ?: (view.height / 2f)
-            setColor(color)
-            if (withStroke) setStroke(outlineWidth(view), outlineColor())
-            prepared.add(this)
+    /** Samsung real-time blur of the two bars; the SDK class is shared with HomeUp's copies. */
+    context(xposedModule: XposedModule)
+    fun hookSharedBlur(loader: ClassLoader) {
+        if (config.blurEnabled && config.blurRadiusDp <= 0f) return
+        try {
+            val wrapper = loader.loadClass("com.honeyspace.sdk.SemBlurInfoWrapper")
+            val method = wrapper.declaredMethods.single {
+                it.name == "setSemBlurInfo" && it.parameterCount == 10 && it.parameterTypes[0] == View::class.java
+            }
+            xposedModule.hook(method).intercept { chain ->
+                val view = chain.args[0] as? View
+                if (view == null || view.javaClass.name !in BLUR_TARGETS) return@intercept chain.proceed()
+                val args = chain.args.toTypedArray()
+                if (!config.blurEnabled) {
+                    // A progress of 0 makes the wrapper clear the view's blur itself.
+                    args[PROGRESS] = 0f
+                } else {
+                    args[RADIUS] = (config.blurRadiusDp * view.resources.displayMetrics.density).roundToInt()
+                }
+                chain.proceed(args)
+            }
+        } catch (t: Throwable) {
+            xlog(t)
         }
+    }
 
-    /** Image views in the right half of the Google widget: the microphone and Lens icons. */
-    private fun rightIcons(bar: View): List<ImageView> {
-        val host = findByName(bar, "QSBAppWidgetHostView", 0) ?: return emptyList()
+    /** Runs [block] once the original method has returned; a missing method is logged and skipped. */
+    context(xposedModule: XposedModule)
+    private fun after(clazz: Class<*>, name: String, vararg types: Class<*>, block: (View, List<Any?>) -> Unit) {
+        try {
+            xposedModule.hook(clazz.getDeclaredMethod(name, *types)).intercept { chain ->
+                val result = chain.proceed()
+                (chain.thisObject as? View)?.let { view ->
+                    try {
+                        block(view, chain.args)
+                    } catch (t: Throwable) {
+                        xlog(t)
+                    }
+                }
+                result
+            }
+        } catch (t: Throwable) {
+            xlog(t)
+        }
+    }
+
+    /** One UI's outline colour from the container's current background info, if readable. */
+    private fun outlineColorReader(container: Class<*>): (View) -> Int? {
+        val field: Field? = container.declaredFields.firstOrNull { it.type.name == "$QSB.QSBBackgroundInfo" }
+            ?.apply { isAccessible = true }
+        val getter: Method? = field?.type?.methods?.firstOrNull { it.name == "getOutlineColor" && it.parameterCount == 0 }
+        return { view ->
+            runCatching { field?.get(view)?.let { getter?.invoke(it) as? Int } }.getOrNull()?.takeIf { it != 0 }
+        }
+    }
+
+    private fun pill(view: View, radius: Float, color: Int, rim: Int) = GradientDrawable().apply {
+        cornerRadius = radius
+        setColor(color)
+        if (rim != 0) setStroke(outlineWidth(view), rim)
+    }
+
+    /** A thin outline that stays visible on the colour: light on dark colours, dark on light ones. */
+    private fun fallbackRim(color: SearchBarColor) =
+        if (SearchBarColor.prefersDarkForeground(color.rgb)) Color.argb(120, 0, 0, 0) else Color.argb(120, 255, 255, 255)
+
+    private fun darkForeground(color: SearchBarColor) =
+        color.alpha >= 0.5f && SearchBarColor.prefersDarkForeground(color.rgb)
+
+    /** Image views in the right half of the Google widget (microphone, Lens) turn dark. */
+    private fun tintIcons(bar: View, widget: View) {
         val barLocation = IntArray(2)
         bar.getLocationInWindow(barLocation)
         val location = IntArray(2)
-        val found = mutableListOf<ImageView>()
         fun walk(view: View, depth: Int) {
             if (view is ImageView) {
                 view.getLocationInWindow(location)
                 val centerX = location[0] - barLocation[0] + view.width / 2
-                if (centerX > bar.width / 2) found += view
+                if (centerX > bar.width / 2 && view.colorFilter !== darkIcons) view.colorFilter = darkIcons
             } else if (view is ViewGroup && depth < 6) {
                 for (index in 0 until view.childCount) walk(view.getChildAt(index), depth + 1)
             }
         }
-        walk(host, 0)
-        return found
+        walk(widget, 0)
     }
 
-    /** The blur and dim layers live a few levels down, next to the widget host view. */
-    private fun layers(root: View): List<View> {
-        val found = mutableListOf<View>()
-        fun walk(view: View, depth: Int) {
-            if (view !is ViewGroup || depth > 3) return
-            for (index in 0 until view.childCount) {
-                val child = view.getChildAt(index)
-                val name = child.javaClass.name
-                if (name.endsWith("QSBBlurBackground") || name.endsWith("QSBDimBackground")) found += child
-                else walk(child, depth + 1)
-            }
-        }
-        walk(root, 0)
-        return found
-    }
-
-    private fun findByName(root: View, suffix: String, depth: Int): View? {
-        if (root.javaClass.name.endsWith(suffix)) return root
-        if (root !is ViewGroup || depth > 4) return null
-        for (index in 0 until root.childCount) {
-            findByName(root.getChildAt(index), suffix, depth + 1)?.let { return it }
+    private fun find(root: ViewGroup, type: Class<*>, depth: Int): View? {
+        for (child in root.children()) {
+            if (type.isInstance(child)) return child
+            if (depth > 0 && child is ViewGroup) find(child, type, depth - 1)?.let { return it }
         }
         return null
     }
 
-    private fun semMethod(name: String, parameters: Int): Method? =
-        View::class.java.methods.firstOrNull { it.name == name && it.parameterCount == parameters }
+    private fun ViewGroup.children(): Sequence<View> =
+        (0 until childCount).asSequence().map(::getChildAt)
 
     private fun outlineWidth(view: View) =
         max(1, dimension(view, "homescreen_search_bar_outline_width")?.roundToInt()
             ?: view.resources.displayMetrics.density.roundToInt())
 
-    /** A transparent bar keeps a thin outline, light on dark fills and dark on light ones. */
-    private fun outlineColor() =
-        if (gray < 128) Color.argb(120, 255, 255, 255) else Color.argb(120, 0, 0, 0)
-
+    // Looked up in the view's own package: the launcher's, or HomeUp's for DIY Home.
     private fun dimension(view: View, name: String): Float? {
         val id = view.resources.getIdentifier(name, "dimen", view.context.packageName)
         return if (id == 0) null else runCatching { view.resources.getDimension(id) }.getOrNull()
+    }
+
+    private companion object {
+        const val QSB = "com.honeyspace.ui.common.qsb"
+        val BLUR_TARGETS = setOf("$QSB.QSBBlurBackground", "$QSB.HomeSearchBar")
+
+        // setSemBlurInfo(view, blurMode, radius, backgroundColor, effect, capturedBitmap,
+        //                cornerRadius, progress, preset, gradient)
+        const val RADIUS = 2
+        const val PROGRESS = 7
     }
 }
