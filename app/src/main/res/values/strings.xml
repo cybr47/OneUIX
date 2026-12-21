@@ -199,6 +199,10 @@
     <string name="hideLockscreenConnectivityIcons_title">Hide connectivity icons</string>
     <string name="hideLockscreenBatteryIcon_title">Hide battery icon</string>
     <string name="hideAppsSearchBar_title">Hide search bar on app screen</string>
+    <string name="hideHomePageIndicator_title">Hide Home screen page indicator</string>
+    <string name="hideHomePageIndicator_summary">Removes the page dots on the Home screen and lets the icons use their space when no search bar is shown. On HomeUp\'s DIY Home it hides the dots; use Remove DIY Home bottom limit for the space. Hides the Finder button in the indicator.</string>
+    <string name="removeDiyHomeBottomLimit_title">Remove DIY Home bottom limit</string>
+    <string name="removeDiyHomeBottomLimit_summary">With HomeUp\'s DIY Home, lets items move down into the space kept for the page indicator and, when HomeUp hides the dock, the dock area. Items stay above the navigation bar and never go behind a visible dock.</string>
     <string name="searchBarColors_title">Search bar colors</string>
     <string name="searchBarColors_summary">Adjust the home-screen Google search bar background. Force stop One UI Home after changing.</string>
     <string name="searchBarColor_title">Background color (black to white)</string>

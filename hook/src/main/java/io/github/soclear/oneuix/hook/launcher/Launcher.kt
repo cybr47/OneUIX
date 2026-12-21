@@ -515,6 +515,27 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun hideHomePageIndicator() {
+        if (param.packageName != Package.LAUNCHER) return
+        val indicator = HomePageIndicator()
+        // Standard home screen, then HomeUp's DIY Home, which uses HomeUp's copies of these classes.
+        try {
+            indicator.hook(param.classLoader)
+        } catch (t: Throwable) {
+            xlog(t)
+        }
+        HomeUpLoaders.onLoader { indicator.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun removeDiyHomeBottomLimit() {
+        if (param.packageName != Package.LAUNCHER) return
+        // DIY Home's layout classes exist only in HomeUp's APK.
+        val limit = DiyHomeBottomLimit()
+        HomeUpLoaders.onLoader { limit.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
     fun hideAppsSearchBar() {
         try {
             xposedModule.hook(
