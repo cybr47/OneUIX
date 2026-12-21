@@ -185,6 +185,10 @@ class Main : XposedModule() {
                     Launcher.removeDiyHomeBottomLimit()
                 }
 
+                if (preference.other.fixDiyHomeIconFlicker) {
+                    Launcher.fixDiyHomeIconFlicker()
+                }
+
                 if (preference.other.searchBarColorsEnabled) {
                     Launcher.modifyHomeSearchBar(preference.other.searchBarStyle)
                 }

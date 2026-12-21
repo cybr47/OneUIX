@@ -256,6 +256,7 @@ data class Preference(
         val hideAppsSearchBar: Boolean = false,
         val hideHomePageIndicator: Boolean = false,
         val removeDiyHomeBottomLimit: Boolean = false,
+        val fixDiyHomeIconFlicker: Boolean = true,
         val searchBarColorsEnabled: Boolean = false,
         val searchBarColorLevel: Float = 0f,
         val searchBarBackgroundTransparency: Float = 0f,

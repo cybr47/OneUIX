@@ -203,6 +203,8 @@
     <string name="hideHomePageIndicator_summary">Removes the page dots on the Home screen and lets the icons use their space when no search bar is shown. On HomeUp\'s DIY Home it hides the dots; use Remove DIY Home bottom limit for the space. Hides the Finder button in the indicator.</string>
     <string name="removeDiyHomeBottomLimit_title">Remove DIY Home bottom limit</string>
     <string name="removeDiyHomeBottomLimit_summary">With HomeUp\'s DIY Home, lets items move down into the space kept for the page indicator and, when HomeUp hides the dock, the dock area. Items stay above the navigation bar and never go behind a visible dock.</string>
+    <string name="fixDiyHomeIconFlicker_title">Fix DIY Home icon flicker</string>
+    <string name="fixDiyHomeIconFlicker_summary">With HomeUp\'s DIY Home and its launch effect, stops icons placed close to an app from disappearing while that app opens or closes. Items really stacked over the app are still hidden as before.</string>
     <string name="searchBarColors_title">Search bar colors</string>
     <string name="searchBarColors_summary">Adjust the home-screen Google search bar background. Force stop One UI Home after changing.</string>
     <string name="searchBar_tabGoogle">Google</string>

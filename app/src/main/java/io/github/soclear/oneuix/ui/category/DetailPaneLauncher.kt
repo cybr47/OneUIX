@@ -79,6 +79,13 @@ fun DetailPaneLauncher(
         )
         SwitchItem(
             icon = ImageVector.vectorResource(id = R.drawable.apps),
+            title = stringResource(id = R.string.fixDiyHomeIconFlicker_title),
+            summary = stringResource(id = R.string.fixDiyHomeIconFlicker_summary),
+            checked = uiState.fixDiyHomeIconFlicker,
+            onCheckedChange = { onEvent(LauncherEvent.FixDiyHomeIconFlicker(it)) }
+        )
+        SwitchItem(
+            icon = ImageVector.vectorResource(id = R.drawable.apps),
             title = stringResource(id = R.string.searchBarColors_title),
             summary = stringResource(id = R.string.searchBarColors_summary),
             checked = uiState.searchBarColorsEnabled,
@@ -151,6 +158,9 @@ sealed interface LauncherEvent {
     value class RemoveDiyHomeBottomLimit(val value: Boolean) : LauncherEvent
 
     @JvmInline
+    value class FixDiyHomeIconFlicker(val value: Boolean) : LauncherEvent
+
+    @JvmInline
     value class SearchBarColorsEnabled(val value: Boolean) : LauncherEvent
 
     @JvmInline
@@ -173,6 +183,7 @@ fun SettingViewModel.onLauncherEvent(event: LauncherEvent) {
             is LauncherEvent.HideAppsSearchBar -> preference.other.copy(hideAppsSearchBar = event.value)
             is LauncherEvent.HideHomePageIndicator -> preference.other.copy(hideHomePageIndicator = event.value)
             is LauncherEvent.RemoveDiyHomeBottomLimit -> preference.other.copy(removeDiyHomeBottomLimit = event.value)
+            is LauncherEvent.FixDiyHomeIconFlicker -> preference.other.copy(fixDiyHomeIconFlicker = event.value)
             is LauncherEvent.SearchBarColorsEnabled -> preference.other.copy(searchBarColorsEnabled = event.value)
             is LauncherEvent.SearchBarStyle -> preference.other.copy(searchBar = event.value.sanitized())
             is LauncherEvent.RemoveShortcutBadge -> preference.other.copy(removeShortcutBadge = event.value)

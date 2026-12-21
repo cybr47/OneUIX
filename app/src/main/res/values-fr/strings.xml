@@ -195,6 +195,8 @@
     <string name="hideHomePageIndicator_summary">Supprime les points de page de l\'écran d\'accueil et laisse les icônes utiliser leur espace lorsqu\'aucune barre de recherche n\'est affichée. Sur l\'accueil DIY de HomeUp, masque les points ; utilisez Supprimer la limite inférieure de l\'accueil DIY pour l\'espace. Masque le bouton Finder de l\'indicateur.</string>
     <string name="removeDiyHomeBottomLimit_title">Supprimer la limite inférieure de l\'accueil DIY</string>
     <string name="removeDiyHomeBottomLimit_summary">Avec l\'accueil DIY de HomeUp, permet de déplacer les éléments dans l\'espace réservé à l\'indicateur de page et, si HomeUp masque le dock, dans la zone du dock. Les éléments restent au-dessus de la barre de navigation et jamais derrière un dock visible.</string>
+    <string name="fixDiyHomeIconFlicker_title">Corriger le clignotement des icônes de l\'accueil DIY</string>
+    <string name="fixDiyHomeIconFlicker_summary">Avec l\'accueil DIY de HomeUp et son effet de lancement, empêche les icônes proches d\'une appli de disparaître pendant son ouverture ou sa fermeture. Les éléments réellement superposés à l\'appli restent masqués comme avant.</string>
     <string name="removeShortcutBadge_title">Supprimer le badge en bas à droite du raccourci</string>
     <string name="removeShortcutBadge_summary">Supprimer le badge de l\'application d\'origine situé dans le coin inférieur droit des icônes de raccourci de l\'écran d\'accueil</string>
     <string name="watchPairing_connectionMode_title">Mode de connexion de la montre</string>

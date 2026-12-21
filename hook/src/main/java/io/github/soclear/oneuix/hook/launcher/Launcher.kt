@@ -504,6 +504,14 @@ object Launcher {
     }
 
     context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
+    fun fixDiyHomeIconFlicker() {
+        if (param.packageName != Package.LAUNCHER) return
+        // The launch effect's overlap hiding lives in HomeUp's APK (StickerOperator).
+        val fix = DiyHomeCloseFlicker()
+        HomeUpLoaders.onLoader { fix.hook(it) }
+    }
+
+    context(xposedModule: XposedModule, param: XposedModuleInterface.PackageReadyParam)
     fun hideAppsSearchBar() {
         try {
             xposedModule.hook(
