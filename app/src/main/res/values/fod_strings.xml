@@ -1,5 +1,7 @@
 <resources>
     <string name="fod_lockscreen">Lock screen</string>
     <string name="fod_title">Hide FOD icon</string>
-    <string name="fod_summary">Hide the lock screen fingerprint icon and its hints. Fingerprint unlock stays available.</string>
+    <string name="fod_summary">Hide the lock screen fingerprint icon. Fingerprint unlock stays available.</string>
+    <string name="fod_hints_title">Hide fingerprint messages</string>
+    <string name="fod_hints_summary">Hide fingerprint help and error messages on the lock screen, such as “Keep your finger on the sensor a little longer”.</string>
 </resources>

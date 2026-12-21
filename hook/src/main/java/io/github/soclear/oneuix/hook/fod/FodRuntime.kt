@@ -49,7 +49,7 @@ internal class FodRuntime(
             main.post {
                 val changed = state != next
                 state = next
-                if (changed || next.config.hideIcon) {
+                if (changed || next.config.active) {
                     listeners.forEach { listener -> safely("Refresh FOD visuals", listener) }
                 }
                 if (reloadGate.finish()) scheduleReload()

@@ -2,5 +2,7 @@
 <resources>
     <string name="fod_lockscreen">锁屏</string>
     <string name="fod_title">隐藏屏下指纹图标</string>
-    <string name="fod_summary">隐藏锁屏上的指纹图标及其提示。指纹解锁仍可使用。</string>
+    <string name="fod_summary">隐藏锁屏上的指纹图标。指纹解锁仍可使用。</string>
+    <string name="fod_hints_title">隐藏指纹提示</string>
+    <string name="fod_hints_summary">隐藏锁屏上的指纹帮助和错误提示，例如“请将手指在传感器上多停留一会儿”。</string>
 </resources>
